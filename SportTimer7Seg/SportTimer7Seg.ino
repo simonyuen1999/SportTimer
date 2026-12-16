@@ -151,7 +151,7 @@ bool lastBtnReportedMinus = false;
 bool lastBtnReportedPlus = false;
 bool lastBtnReportedStart = false;
 bool lastBtnReportedReset = false;
-const unsigned long DEBOUNCE_MS = 50;
+const unsigned long DEBOUNCE_MS = 80;
 
 // Relay alarm control
 unsigned long activeBeepEnd = 0; // millis timestamp when active beep should end (0 = inactive)
@@ -392,12 +392,12 @@ void setup() {
   if (jumperDefaultMinutes > 99) jumperDefaultMinutes = 99;
   maxMinutes = jumperDefaultMinutes;
 
-  /*
+  
   #if DEBUG
   Serial.print("Jumper default Timer Max (minutes): ");
   Serial.println(jumperDefaultMinutes);
   #endif
-  */
+  
   // Initial waiting display shows the current maxMinutes
   displayMinutes = maxMinutes;
   currentSeconds = 0;
@@ -465,6 +465,10 @@ void startTimer() {
   running = true;
   currentSeconds = maxMinutes * 60;
   lastSecondTick = millis();
+  // Cancel any leftover expired display / alarm from a previous run
+  inExpiredDisplay = false;
+  activeBeepEnd = 0;
+  digitalWrite(RELAY_PIN, LOW);
 }
 
 void resetTimer() {
@@ -475,7 +479,9 @@ void resetTimer() {
   if (maxMinutes < 1) maxMinutes = 1;
   if (maxMinutes > 99) maxMinutes = 99;
   displayMinutes = maxMinutes;
-  // ensure relay off
+  // cancel expired display / alarm and ensure relay off
+  inExpiredDisplay = false;
+  activeBeepEnd = 0;
   digitalWrite(RELAY_PIN, LOW);
 }
 
@@ -498,6 +504,16 @@ void loop() {
   if (readButtonPressed(BTN_START, lastBtnTimeStart, lastBtnReportedStart)) {
     // Start or restart the timer from the currently selected maxMinutes
     startTimer();
+    #if DEBUG
+    Serial.print("START pressed at millis=");
+    Serial.print(millis());
+    Serial.print(", maxMinutes=");
+    Serial.print(maxMinutes);
+    Serial.print(", currentSeconds=");
+    Serial.print(currentSeconds);
+    Serial.print(", lastSecondTick=");
+    Serial.println(lastSecondTick);
+    #endif
   }
   if (readButtonPressed(BTN_RESET, lastBtnTimeReset, lastBtnReportedReset)) {
     resetTimer();
@@ -508,9 +524,9 @@ void loop() {
   // Dots must be off while displaying the version. The color cycles through the
   // VERSION_COLORS list, changing every 750 ms. Brightness for each color ramps
   // from 1/3*runBrightness up to runBrightness and back to 1/3*runBrightness.
-  if (digitalRead(BTN_START) == LOW && digitalRead(BTN_RESET) == LOW) {
-    // Debounce the simultaneous press briefly
-    delay(20);
+  // Use the debounced one-shot flags rather than raw pin reads so noise on long
+  // button wires cannot lock the UI in the 10-second version display.
+  if (lastBtnReportedStart && lastBtnReportedReset) {
     unsigned long verStart = millis();
     const unsigned long minDisplayMs = 10000UL; // latch duration (10 seconds)
     const unsigned long colorMs = 1000UL;      // per-color duration
@@ -542,6 +558,12 @@ void loop() {
     // Small post-display debounce
     delay(50);
   }
+
+  // Refresh time after button handling and the blocking version display, so a
+  // START press in this loop cannot make now < lastSecondTick (unsigned underflow
+  // would otherwise make the countdown expire-and-alarm immediately).
+  now = millis();
+  if (now < lastSecondTick) lastSecondTick = now;
 
   // Update countdown based on elapsed full seconds
   if (running) {
