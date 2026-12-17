@@ -23,6 +23,13 @@
   * 2. Use non-block method for the beep.
   * 3. Blink the seconds during the last 20 seconds (600ms ON / 400ms OFF).
   */
+
+ /* 2026-Dec-17:
+  * 1. Waiting-for-start state displays MIN:00 (white blinking) instead of 0:00.
+  * 2. Touch starts the countdown from MIN:00 (also cancels the zero popup).
+  * 3. After the zero popup expires, return to the waiting state showing MIN:00.
+  * 4. MIN is a variable loaded from A4..A7 jumper inputs at startup (MSB = A4, LSB = A7).
+  */
  
 #include <FastLED.h>
 
@@ -30,6 +37,10 @@
 #define BUTTON_PIN  4
 #define LED_PIN     7
 #define RELAY_PIN   9
+#define JUMPER_A4   A4   // MIN selector, MSB (bit 3)
+#define JUMPER_A5   A5   // MIN selector, bit 2
+#define JUMPER_A6   A6   // MIN selector, bit 1 (analog-only pin)
+#define JUMPER_A7   A7   // MIN selector, LSB (bit 0, analog-only pin)
 #define NUM_LEDS    94
 #define BRIGHTNESS  25
 #define LED_TYPE    WS2812
@@ -52,7 +63,11 @@ byte dg[11][23] = {
 /* 10*/  { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0 }
 };
 
-#define MIN  7
+// Timer MIN value (default 7, reloaded from the A4..A7 jumpers in setup)
+UINT MIN = 7;
+
+// A4 A5 A6 A7 jumper bits (MSB..LSB) to Timer MIN value lookup table
+const UINT MIN_TABLE[16] = { 1, 2, 4, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 };
  
 // Loop and timing tuning
 const unsigned int LOOP_DELAY_MS = 100;                   // loop delay (ms)
@@ -65,6 +80,9 @@ const unsigned int SEC_BLINK_OFF_MS = 1000;
 const unsigned long SEC_BLINK_PERIOD = (unsigned long)SEC_BLINK_ON_MS + (unsigned long)SEC_BLINK_OFF_MS;
 
 UINT iMin, iSec, iCount;
+
+// Waiting for the user to start: display MIN:00 white blinking
+bool waitingForStart = true;
 
 // Debounce state
 unsigned long lastTouchChange = 0;
@@ -106,7 +124,7 @@ UINT dotcounter = 0;
 bool dotState = false;                 // true = ON, false = OFF
 unsigned long dotLastToggle = 0;       // last toggle timestamp (ms)
 
-// Idle (0:00) blink state (digits inverse blinking)
+// Idle (waiting, MIN:00) blink state (digits inverse blinking)
 bool idleBlinkState = false;          // true = digits ON; false = digits OFF
 unsigned long idleBlinkLastToggle = 0; // last toggle timestamp for idle blink (ms)
 const unsigned long IDLE_BLINK_ON_MS = 1000; // 1 second ON
@@ -135,6 +153,12 @@ bool idleUseBlueMode = false;
 // Forward declaration so calls before the definition can use the default idleDigitsOn parameter
 void displayTime(UINT m, UINT s, bool secBlinkOn, bool idleDigitsOn = true);
 
+// White waiting display: show MIN:00 when digitsOn is true, blank digits when false
+void displayWaitingDigits(bool digitsOn);
+
+// Read the A4..A7 jumpers and return the selected Timer MIN value
+UINT readJumpers();
+
 
 void setup() {
   delay(200);
@@ -146,14 +170,23 @@ void setup() {
   pinMode(BUTTON_PIN, INPUT);
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, LOW);
+
+  // Jumper inputs for the Timer MIN value.
+  // A4/A5 support internal pull-up; external 10K pull-ups are also fitted.
+  pinMode(JUMPER_A4, INPUT_PULLUP);
+  pinMode(JUMPER_A5, INPUT_PULLUP);
+  // A6/A7 are analog-only inputs on ATmega328P (no digital I/O or internal pull-up);
+  // they rely on the external 10K pull-up and are read with analogRead().
+  MIN = readJumpers();
      
   FastLED.addLeds<LED_TYPE, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS).setCorrection( TypicalLEDStrip );
   FastLED.setBrightness( BRIGHTNESS );
   FastLED.clear();
   
-  iMin = 0;
+  iMin = MIN;
   iSec = 0;
   iCount = 0;
+  waitingForStart = true;
 
   // Initialize debounce state from current raw reading
   lastRawTouch = digitalRead(BUTTON_PIN);
@@ -167,15 +200,17 @@ void setup() {
   Serial.println( iSec );
 #endif
 
-  displayTime( iMin, iSec, true );
+  displayWaitingDigits( true );
   // Initialize DOT and idle blink timing
   dotLastToggle = millis();
   dotState = false;
   idleBlinkLastToggle = millis();
-  idleBlinkState = false;
+  idleBlinkState = true;
   // Initialize idle dots
   idleDotLastToggle = millis();
   idleDotState = false;
+
+  FastLED.show();
 }
 
 void loop() {
@@ -183,17 +218,15 @@ void loop() {
 
    /* Independent DOT and idle-digit refreshing (millis-based)
       Modes:
-        - Display idle (0:00): digits blink blue, dots blink white, inverse of digits (500ms on/off)
+        - Waiting for start (MIN:00): digits blink white, dots blink red at a faster rate
         - Timer running (iMin > 0): digits green, dots blink red (500ms on/off)
         - Final minute (iMin == 0 && iSec > 0): digits red, dots blink green (500ms on/off)
    */
    {
      unsigned long now = millis();
 
-     // Idle (0:00) mode: digits and dots blink inversely
-     if ( iMin == 0 && iSec == 0 ) {
-       unsigned long period = IDLE_BLINK_ON_MS; // both ON and OFF are 500ms
-
+     // Waiting (MIN:00) mode: digits and dots blink inversely
+     if ( waitingForStart ) {
         // Digit blink: toggle at the configured idle digit rate
         if ( now - idleBlinkLastToggle >= (idleBlinkState ? IDLE_BLINK_ON_MS : IDLE_BLINK_OFF_MS) ) {
           // Toggle idle blink state for digits
@@ -202,10 +235,10 @@ void loop() {
 
           if ( idleBlinkState ) {
             // Digits ON (white)
-            displayTime( iMin, iSec, true, true );
+            displayWaitingDigits( true );
           } else {
             // Digits OFF
-            displayTime( iMin, iSec, true, false );
+            displayWaitingDigits( false );
           }
           displayUpdated = true;
         }
@@ -257,9 +290,9 @@ void loop() {
    }
 
    /* Counter for the Timer */
-   if ( iMin || iSec ) { iCount++; }
+   if ( !waitingForStart && ( iMin || iSec ) ) { iCount++; }
 
-   /* Reset the Time to MIN (debounced) */
+   /* Start / reset the Time to MIN (debounced) */
    {
      byte raw = isTouchPressed(BUTTON_PIN) ? HIGH : LOW;
      if ( raw != lastRawTouch ) {
@@ -272,6 +305,15 @@ void loop() {
          // Trigger on pressed (rising edge)
          if ( debouncedTouch == HIGH ) {
            iMin = MIN;  iSec = 0;  iCount = 0;
+           waitingForStart = false;
+           zeroPopupActive = false;
+           wasInLast20 = false;
+           lastShortBeepSec = -1;
+           dotState = false;
+           dotLastToggle = millis();
+           DOT_RESET
+           displayTime( iMin, iSec, true );
+           displayUpdated = true;
          }
        }
      }
@@ -353,11 +395,20 @@ void loop() {
       leds[dot1] = CRGB(85,85,85); leds[dot2] = CRGB(85,85,85);
       displayUpdated = true;
     } else {
-      // Popup expired: return to original blue idle logic
+      // Popup expired: return to waiting state displaying MIN:00 white blinking
       zeroPopupActive = false;
+      waitingForStart = true;
+      iMin = MIN;
+      iSec = 0;
+      iCount = 0;
       idleUseBlueMode = true;
       idleBlinkLastToggle = millis();
-      idleBlinkState = false;
+      idleBlinkState = true;
+      idleDotLastToggle = millis();
+      idleDotState = false;
+      DOT_RESET
+      displayWaitingDigits( true );
+      displayUpdated = true;
     }
   }
 
@@ -435,6 +486,39 @@ void displayTime( UINT m, UINT s, bool secBlinkOn, bool idleDigitsOn = true ) {
      /* Need to display 10's MIN */
      if ( m10 ) { displayDigit( dig4pos, m10, 0, 255, 0 ); }
   }
+}
+
+UINT readJumpers() {
+  // A jumper to GND reads LOW (bit = 1); an open jumper is pulled HIGH (bit = 0)
+  UINT b3 = ( digitalRead( JUMPER_A4 ) == LOW ) ? 1 : 0;
+  UINT b2 = ( digitalRead( JUMPER_A5 ) == LOW ) ? 1 : 0;
+
+  // A6/A7 have no digital input buffer: open ~1023 (10K pull-up), grounded ~0
+  UINT b1 = ( analogRead( JUMPER_A6 ) < 512 ) ? 1 : 0;
+  UINT b0 = ( analogRead( JUMPER_A7 ) < 512 ) ? 1 : 0;
+
+  return MIN_TABLE[ (b3 << 3) | (b2 << 2) | (b1 << 1) | b0 ];
+}
+
+void displayWaitingDigits( bool digitsOn ) {
+  if ( !digitsOn ) {
+    resetDigit( dig1pos );
+    resetDigit( dig2pos );
+    resetDigit( dig3pos );
+    resetDigit( dig4pos );
+    return;
+  }
+
+  UINT m10 = MIN / 10;
+  UINT m00 = MIN % 10;
+
+  /* Seconds digits show 00 */
+  displayDigit( dig1pos, 0, 100, 100, 100 );
+  displayDigit( dig2pos, 0, 100, 100, 100 );
+
+  /* Minutes digits show MIN */
+  displayDigit( dig3pos, m00, 100, 100, 100 );
+  if ( m10 ) { displayDigit( dig4pos, m10, 100, 100, 100 ); } else { resetDigit( dig4pos ); }
 }
 
 void resetDigit( UINT offset ) {
