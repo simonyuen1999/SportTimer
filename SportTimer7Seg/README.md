@@ -2,6 +2,8 @@
 
 Arduino Pro Mini six-inch sport timer with a 282-LED WS2812B 7-segment display controlled with FastLED.
 
+![SportTimer7Seg hardware](SportTimer7Seg.JPEG)
+
 ## 7-Segment Design
 
 The following is the contents of `7Segment_Design.txt`.
