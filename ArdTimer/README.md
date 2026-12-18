@@ -7,6 +7,7 @@ for 3 seconds at 0:00 to sound a USB‑C rechargeable horn/buzzer.
 * Firmware: [ArdTimer.ino](ArdTimer.ino)
 * Circuit, power path and wiring: [CIRCUIT.md](CIRCUIT.md)
 * Circuit diagram (vector): [circuit-diagram.svg](circuit-diagram.svg)
+* Hardware photos: [images/Front.JPEG](images/Front.JPEG) and [images/Back.JPEG](images/Back.JPEG)
 * Buzzer reference photo: [images/Buzzer.JPEG](images/Buzzer.JPEG)
 
 ---
@@ -124,12 +125,53 @@ Layout constants in the sketch: `LABEL_BASELINE = 10`, `TIME_BASELINE = 62`.
 
 ## 4. Design
 
+### Hardware photos
+
+| Front | Back |
+|---|---|
+| ![ArdTimer front view](images/Front.JPEG) | ![ArdTimer back view](images/Back.JPEG) |
+
+The front view shows the display face. The back view shows the Pro Mini, relay module, power
+cell, and wiring.
+
 ### Schematic
 
 ![ArdTimer circuit diagram](circuit-diagram.svg)
 
 The full vector drawing is [circuit-diagram.svg](circuit-diagram.svg); wiring tables, power
 notes and the assembly checklist are in [CIRCUIT.md](CIRCUIT.md).
+
+#### Relay and buzzer control circuit
+
+The relay module uses `D4` as its control input. The relay contact connects `COM` to the
+buzzer USB-C `D+` pin and `NO` to the buzzer USB-C `GND` pin. At 0:00, the relay closes the
+contact for 3 s. The contact bridges only the two buzzer control pins.
+
+```mermaid
+flowchart LR
+    subgraph RELAY["5 V relay module"]
+        IN["IN"]
+        VCC["VCC"]
+        RGND["GND"]
+        COM["COM"]
+        NO["NO"]
+        NC["NC (not connected)"]
+    end
+
+    subgraph HORN["USB-C buzzer"]
+        DP["USB-C D+ pin"]
+        BGND["USB-C GND pin"]
+    end
+
+    D4["Pro Mini D4"] -->|"HIGH = relay on"| IN
+    V5["5 V rail"] --> VCC
+    GND["System GND"] --> RGND
+    COM -->|"dry contact closed for 3 s at 0:00"| DP
+    NO --> BGND
+```
+
+> **Caution:** Do not connect the buzzer USB-C `D+` or `GND` control pin to the 5 V rail or
+> system ground. Only the relay dry contact bridges the two control pins.
 
 ### State machine
 
