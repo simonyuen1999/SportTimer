@@ -30,6 +30,13 @@
   * 3. After the zero popup expires, return to the waiting state showing MIN:00.
   * 4. MIN is a variable loaded from A4..A7 jumper inputs at startup (MSB = A4, LSB = A7).
   */
+
+  /* 2026-Dec-19:
+   * 1. Clear the first digit (dig4pos) when the remaining minutes are below 10.
+   *    Previously the old first digit stayed lit after the countdown passed 9:59.
+   * 2. Use the narrow '1' pattern (dg[10], LED 13..19) for the minutes ones digit
+   *    (dig3pos), the same as the seconds ones digit (dig1pos).
+   */
  
 #include <FastLED.h>
 
@@ -483,8 +490,8 @@ void displayTime( UINT m, UINT s, bool secBlinkOn, bool idleDigitsOn = true ) {
      /* Display MIN */
      displayDigit( dig3pos, m00, 0, 255, 0 );
 
-     /* Need to display 10's MIN */
-     if ( m10 ) { displayDigit( dig4pos, m10, 0, 255, 0 ); }
+     /* Need to display 10's MIN. Clear the digit when m < 10. */
+     if ( m10 ) { displayDigit( dig4pos, m10, 0, 255, 0 ); } else { resetDigit( dig4pos ); }
   }
 }
 
@@ -530,8 +537,9 @@ void resetDigit( UINT offset ) {
   
 void displayDigit( UINT offset, UINT d, UINT R, UINT G, UINT B ) {
 
-  /* Special case for SEC digit and value '1', use special pattern: use d as the access index  */
-  if ( offset == 0 && d == 1 ) { d = 10; }
+  /* Special case for the minutes ones digit and SEC ones digit with value '1':
+     use the special narrow pattern (LED 13..19) and use d as the access index */
+  if ( (offset == dig3pos || offset == 0) && d == 1 ) { d = 10; }
 
   /* Set the 7 segments based on the defines array */
   for( UINT x = 0; x <= 22; x++ ) {

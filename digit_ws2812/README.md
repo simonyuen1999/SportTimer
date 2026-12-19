@@ -89,7 +89,7 @@ E  4            18  C
           D
 ```
 
-The `dg[11][23]` lookup table in `digit_ws2812.ino` maps digit values `0`..`9` to the LEDs that must be lit. Entry `dg[10]` is a special narrow `1` pattern (the right-hand vertical segments only) used for the seconds ones digit so that `1` is rendered as a slim bar.
+The `dg[11][23]` lookup table in `digit_ws2812.ino` maps digit values `0`..`9` to the LEDs that must be lit. Entry `dg[10]` is a special narrow `1` pattern (the right-hand vertical segments only, LED 13..19). `displayDigit()` uses entry `dg[10]` when the seconds ones digit (digit 1) or the minutes ones digit (digit 3) shows `1`, so that `1` is rendered as a slim bar.
 
 ## Behaviour
 
@@ -137,12 +137,66 @@ Key constants at the top of `digit_ws2812.ino`:
 
 Define `DBG` before compiling to enable serial debug output at 115200 baud.
 
+## Simulator and debugger
+
+`simulator_tk.py` is a desktop simulator and debugger for `digit_ws2812.ino`. It uses Python 3 and Tkinter. It does not need an Arduino board, the Arduino IDE, or the FastLED library.
+
+![digit_ws2812 simulator at the zero popup with the relay on](simulator_preview.png)
+
+The simulator uses the behavioral model in `simulator_core.py`. At startup, the model reads the timing constants, pin numbers, digit positions, `MIN_TABLE`, and `dg` from `digit_ws2812.ino`. The model does not execute the C++ code. If the firmware control flow changes, update `simulator_core.py` to match.
+
+The model uses virtual time. The time speed changes the rate of virtual time only. The countdown, touch debounce, blink timers, zero popup, and relay pulse use the same virtual clock. The model keeps the 100 ms loop period. It does not model CPU execution time, FastLED output time, or electrical noise.
+
+The LED display shows the raw CRGB values from the last `FastLED.show()` call. It does not apply the FastLED master brightness or the color correction. Always do the final check on the hardware with the Arduino IDE.
+
+### Run the simulator
+
+Prerequisites: Python 3 with Tkinter.
+
+1. Open a terminal in the repository root.
+2. Run this command:
+   ```powershell
+   python digit_ws2812\simulator_tk.py
+   ```
+   The simulator window opens. The time speed is 10x. The timer waits for start and shows `MIN:00`.
+
+### Simulator controls
+
+| Control | Action |
+| --- | --- |
+| Time speed | Set the virtual time rate. The presets go from 0.25x to 10000x. The CPU limits the actual rate at high settings. The `CPU limit` text shows when this limit is active. |
+| Pause / Run | Stop or continue virtual time. Press F5 for the same action. |
+| Step loop | Pause and run one `loop()` call. One call advances virtual time by 100 ms. |
+| Step 1 s | Pause and run ten `loop()` calls. |
+| Pulse touch | Hold D4 at HIGH for the selected virtual time. The default pulse is 400 ms. Press F6 for the same action. |
+| Hold D4 at HIGH | Keep D4 at HIGH. Clear the box to set D4 to LOW. |
+| MIN jumpers A4 to A7 | Set the jumper bits. A checked box is an inserted jumper and a bit value of 1. The selected MIN value shows below the checkboxes. |
+| Reset | Run `setup()` again. The simulator applies the selected jumper bits and pauses. |
+| Clear log | Remove the current text from the event log. New events continue to appear. |
+
+The debounce time is 200 ms. A D4 pulse shorter than the debounce window does not start the timer. The event log shows a warning for this condition.
+
+Click an LED in the display to show its chain index and raw CRGB value. The label below each digit shows its LED range. The **FIRMWARE VARIABLES** table shows the live model variables. The **EVENT LOG** shows state changes, accepted touch actions, countdown ticks, relay changes, and the zero popup.
+
+### Run the model tests
+
+Run this command from the repository root:
+
+```powershell
+python -m unittest discover -s digit_ws2812 -p "test_simulator*.py" -v
+```
+
+The expected result is `OK`.
+
 ## Change history
 
 - **2025-Feb-01**: Initial soccer 7-minute countdown timer using WS2812B LEDs, touch reset and a relay-triggered horn.
 - **2026-Oct-10**: Loop period reduced from 250 ms to 100 ms; last-second display and alarm behaviour fixed; non-blocking beep; seconds blink during the last 20 seconds.
 - **2026-Dec-17**: Waiting-for-start display changed from `0:00` to `MIN:00` white blinking; touch starts the countdown and cancels the zero popup; the popup returns to the waiting `MIN:00` state; `MIN` changed from a compile-time constant to a variable loaded from A4–A7 jumpers at startup.
 - **2026-Dec-17 (hardware)**: Added four 10K pull-up resistors to +5V and jumper headers on A4–A7 for MIN selection; tested and confirmed working, including the initial MIN value read at startup.
+- **2026-Dec-19**: Fixed the first digit (10's MIN) display. When the remaining minutes are below 10, the first digit is now cleared and shows no digit. Previously, the old first digit stayed lit.
+- **2026-Dec-19 (simulator)**: Added the Tk simulator, the behavioral model, the model tests, and the simulator preview.
+- **2026-Dec-19 (minutes digit 1)**: Changed the minutes ones digit to show `1` with the narrow pattern (LED 13..19). Previously, only the seconds ones digit used the narrow pattern.
 
 ## Appendix: Implementation Note
 
