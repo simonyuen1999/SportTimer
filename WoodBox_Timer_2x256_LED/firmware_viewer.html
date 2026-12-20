@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>code.py - Source Viewer</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #edf2f6;
+      --card: #ffffff;
+      --border: #d2dde7;
+      --text: #172532;
+      --muted: #607282;
+      --accent: #0f766e;
+      --accent-dark: #0b5c56;
+      --code-bg: #08111b;
+      --code-text: #d7e3ee;
+      --ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--ui);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .viewer {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px 18px 24px;
+    }
+
+    .viewer-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .viewer-header h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+      overflow-wrap: anywhere;
+    }
+
+    .viewer-subtitle {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .viewer-meta {
+      flex: none;
+      padding: 5px 10px;
+      border-radius: 4px;
+      background: #e0efec;
+      color: var(--accent-dark);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .viewer-status {
+      margin: 14px 0 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .viewer-status.error {
+      border-color: #fecaca;
+      background: #fff5f5;
+      color: #b91c1c;
+    }
+
+    .code-card {
+      margin-top: 12px;
+      min-height: 240px;
+      max-height: calc(100vh - 190px);
+      overflow: auto;
+      border: 1px solid #22394d;
+      border-radius: 8px;
+      background: var(--code-bg);
+      scrollbar-color: #385a76 #0a1724;
+      scrollbar-width: thin;
+    }
+
+    .code-card::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+
+    .code-card::-webkit-scrollbar-thumb {
+      border-radius: 6px;
+      background: #385a76;
+    }
+
+    .code-card::-webkit-scrollbar-track {
+      background: #0a1724;
+    }
+
+    .code-card pre {
+      margin: 0;
+      padding: 16px 18px;
+    }
+
+    .code-card code {
+      color: var(--code-text);
+      font-family: var(--mono);
+      font-size: 14px;
+      line-height: 1.65;
+      white-space: pre;
+      tab-size: 4;
+    }
+
+    .tok-comment {
+      color: #7f9a72;
+      font-style: italic;
+    }
+
+    .tok-keyword {
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+
+    .tok-type {
+      color: #4ec9b0;
+    }
+
+    .tok-string {
+      color: #fdba74;
+    }
+
+    .tok-number {
+      color: #c4b5fd;
+    }
+
+    .tok-preprocessor {
+      color: #f0abfc;
+    }
+
+    .tok-function {
+      color: #fcd34d;
+    }
+
+    .info-dialog {
+      width: min(440px, calc(100vw - 32px));
+      padding: 20px 22px 18px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    }
+
+    .info-dialog::backdrop {
+      background: rgba(6, 11, 16, 0.55);
+    }
+
+    .info-dialog h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    .info-dialog p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .info-dialog form {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .button {
+      min-width: 84px;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #ffffff;
+      font-family: var(--ui);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .button:hover {
+      background: var(--accent-dark);
+    }
+
+    .button:focus-visible {
+      outline: 2px solid #99d5cd;
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 640px) {
+      .viewer {
+        padding: 12px 12px 18px;
+      }
+
+      .viewer-header h1 {
+        font-size: 21px;
+      }
+
+      .code-card {
+        max-height: calc(100vh - 210px);
+      }
+
+      .code-card pre {
+        padding: 12px;
+      }
+
+      .code-card code {
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="viewer">
+    <header class="viewer-header">
+      <div>
+        <h1>code.py</h1>
+        <p class="viewer-subtitle">CircuitPython source</p>
+      </div>
+      <div class="viewer-meta" id="file-meta">Loading</div>
+    </header>
+
+    <p class="viewer-status" id="status" role="status">Loading code.py...</p>
+
+    <section class="code-card" id="code-card" hidden>
+      <pre><code id="code"></code></pre>
+    </section>
+  </main>
+
+  <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-title">
+    <h2 id="info-title">code.py</h2>
+    <p id="info-message"></p>
+    <form method="dialog">
+      <button type="submit" class="button">OK</button>
+    </form>
+  </dialog>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const CODE_FILE = "code.py";
+
+      const PY_KEYWORDS = new Set([
+        "and", "as", "assert", "async", "await", "break", "class", "continue",
+        "def", "del", "elif", "else", "except", "False", "finally", "for",
+        "from", "global", "if", "import", "in", "is", "lambda", "None",
+        "nonlocal", "not", "or", "pass", "raise", "return", "True", "try",
+        "while", "with", "yield"
+      ]);
+
+      const PY_TYPES = new Set([
+        "bool", "bytearray", "bytes", "complex", "dict", "float", "frozenset",
+        "int", "list", "memoryview", "object", "range", "set", "slice", "str",
+        "tuple", "type", "zip"
+      ]);
+
+      const PY_TOKEN_RE =
+        /(?<comment>#[^\n]*)|(?<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<number>\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)\b)|(?<identifier>[A-Za-z_]\w*)/gm;
+
+      const codeElement = document.getElementById("code");
+      const codeCard = document.getElementById("code-card");
+      const statusElement = document.getElementById("status");
+      const fileMeta = document.getElementById("file-meta");
+      const infoDialog = document.getElementById("info-dialog");
+      const infoMessage = document.getElementById("info-message");
+
+      function showInfo(message) {
+        infoMessage.textContent = message;
+        if (typeof infoDialog.showModal === "function") {
+          if (!infoDialog.open) {
+            infoDialog.showModal();
+          }
+        } else {
+          window.alert(message);
+        }
+      }
+
+      function appendHighlighted(source) {
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+        let match;
+
+        PY_TOKEN_RE.lastIndex = 0;
+        while ((match = PY_TOKEN_RE.exec(source)) !== null) {
+          if (match.index > lastIndex) {
+            fragment.appendChild(
+              document.createTextNode(source.slice(lastIndex, match.index))
+            );
+          }
+
+          let kind = null;
+          if (match.groups.comment) {
+            kind = "comment";
+          } else if (match.groups.string) {
+            kind = "string";
+          } else if (match.groups.preprocessor) {
+            kind = "preprocessor";
+          } else if (match.groups.number) {
+            kind = "number";
+          } else if (match.groups.identifier) {
+            const identifier = match.groups.identifier;
+            if (PY_TYPES.has(identifier)) {
+              kind = "type";
+            } else if (PY_KEYWORDS.has(identifier)) {
+              kind = "keyword";
+            } else if (
+              /^\s*\(/.test(source.slice(match.index + identifier.length))
+            ) {
+              kind = "function";
+            }
+          }
+
+          const text = match[0];
+          if (kind === null) {
+            fragment.appendChild(document.createTextNode(text));
+          } else {
+            const span = document.createElement("span");
+            span.className = "tok-" + kind;
+            span.textContent = text;
+            fragment.appendChild(span);
+          }
+
+          lastIndex = match.index + text.length;
+        }
+
+        if (lastIndex < source.length) {
+          fragment.appendChild(
+            document.createTextNode(source.slice(lastIndex))
+          );
+        }
+        codeElement.textContent = "";
+        codeElement.appendChild(fragment);
+      }
+
+      async function loadSource() {
+        if (window.location.protocol === "file:") {
+          const message =
+            "The browser cannot read local files when this page is opened " +
+            "directly. Serve this directory over HTTP and open this page again.";
+          statusElement.className = "viewer-status error";
+          statusElement.textContent = message;
+          showInfo(message);
+          return;
+        }
+
+        let response;
+        try {
+          response = await fetch(CODE_FILE, { cache: "no-store" });
+        } catch (error) {
+          const message =
+            "Cannot read " + CODE_FILE + ". Check the web server and try again.";
+          statusElement.className = "viewer-status error";
+          statusElement.textContent = message;
+          showInfo(message);
+          return;
+        }
+
+        if (!response.ok) {
+          const message = CODE_FILE + " was not found in this directory.";
+          statusElement.className = "viewer-status error";
+          statusElement.textContent = message;
+          showInfo(message);
+          return;
+        }
+
+        const source = await response.text();
+        appendHighlighted(source);
+        codeCard.hidden = false;
+        statusElement.hidden = true;
+
+        const lines = source.split(/\r\n|\r|\n/);
+        const lineCount =
+          lines.length -
+          (source.endsWith("\n") || source.endsWith("\r") ? 1 : 0);
+        fileMeta.textContent = lineCount + " lines";
+      }
+
+      loadSource().catch(function (error) {
+        const message = "Cannot show " + CODE_FILE + ".";
+        statusElement.className = "viewer-status error";
+        statusElement.textContent = message;
+        showInfo(message);
+        console.error(error);
+      });
+    })();
+  </script>
+</body>
+</html>

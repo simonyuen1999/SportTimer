@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WoodBox_Timer_2x256_LED Simulator / Debugger</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="simulator.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title">
+        <h1>WoodBox_Timer_2x256_LED Simulator / Debugger</h1>
+        <p class="subtitle">Virtual-time model of <a href="firmware_viewer.html" target="_blank" rel="noopener" id="firmware-link" aria-label="Show code.py source">code.py</a> &nbsp;|&nbsp; F5: Run or Pause &nbsp;|&nbsp; F6: White &nbsp;|&nbsp; F7: Yellow &nbsp;|&nbsp; F8: Black</p>
+        <p class="config-note" id="config-note">Firmware constants: built-in snapshot</p>
+      </div>
+      <div class="speed-badge" id="header-speed">Time speed 10x</div>
+    </header>
+
+    <section class="display-card" aria-label="Timer displays">
+      <div class="display-top">
+        <div class="display-panel panel-512">
+          <div class="display-panel-head">
+            <h2>512-LED display</h2>
+            <span class="display-caption">two 16 &times; 16 panels</span>
+          </div>
+          <canvas id="panel-display" width="940" height="520" role="img"
+                  aria-label="Two 16 by 16 NeoPixel panels. Click an LED to inspect it."></canvas>
+          <p class="display-panel-foot">Left half: LED 0-255. Right half: LED 256-511. The digits use the code.py 32 &times; 16 logical order.</p>
+        </div>
+      </div>
+      <div class="display-bottom">
+        <div class="display-panel panel-oled">
+          <div class="display-panel-head">
+            <h2>OLED message</h2>
+            <span class="display-caption">SSD1306 128 &times; 64</span>
+          </div>
+          <canvas id="oled-display" width="384" height="192" role="img"
+                  aria-label="SSD1306 OLED message display"></canvas>
+        </div>
+        <div class="display-panel panel-led7">
+          <div class="display-panel-head">
+            <h2>7-LED status</h2>
+            <span class="display-caption">circle</span>
+          </div>
+          <canvas id="led7-display" width="160" height="200" role="img"
+                  aria-label="Seven-LED status circle. Click an LED to inspect it."></canvas>
+        </div>
+      </div>
+      <p class="inspector" id="inspector"></p>
+    </section>
+
+    <main class="lower">
+      <aside class="card controls" aria-label="Simulator controls">
+        <h2 class="section-title">Run control</h2>
+        <div class="button-row">
+          <button type="button" class="button primary" id="run-button">Pause</button>
+          <button type="button" class="button danger" id="reset-button">Reset</button>
+        </div>
+        <div class="button-row">
+          <button type="button" class="button" id="step-loop-button">Step loop</button>
+          <button type="button" class="button" id="step-second-button">Step 1 s</button>
+        </div>
+        <p class="caption" id="step-caption">Step pauses the timer. One normal loop is 1 s. The buzzer pass uses three 1 s steps.</p>
+
+        <hr class="separator">
+
+        <h2 class="section-title">Time speed</h2>
+        <div class="field-row">
+          <label for="speed-select">Time speed</label>
+          <span class="speed-wrap">
+            <select id="speed-select" aria-label="Time speed preset">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+              <option value="5">5x</option>
+              <option value="10" selected>10x</option>
+              <option value="20">20x</option>
+              <option value="50">50x</option>
+              <option value="100">100x</option>
+              <option value="200">200x</option>
+              <option value="500">500x</option>
+              <option value="1000">1000x</option>
+              <option value="2000">2000x</option>
+              <option value="5000">5000x</option>
+              <option value="10000">10000x</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </span>
+        </div>
+        <div class="field-row" id="speed-custom-row" hidden>
+          <label for="speed-input">Custom speed</label>
+          <span class="speed-wrap">
+            <input id="speed-input" type="text" value="10"
+                   inputmode="decimal" autocomplete="off" spellcheck="false"
+                   aria-label="Custom time speed multiplier">
+            <span>x</span>
+          </span>
+        </div>
+
+        <hr class="separator">
+
+        <h2 class="section-title">Buttons</h2>
+        <div class="field-row press-row">
+          <label for="press-ms-input">Press time</label>
+          <span class="press-input">
+            <input id="press-ms-input" type="number" min="1" max="60000" step="10"
+                   value="1000" aria-label="Button press time in milliseconds">
+            <span>ms</span>
+          </span>
+        </div>
+        <div class="button-grid three">
+          <button type="button" class="button" id="press-white"><span class="button-main">White</span>
+<span class="button-action">Start (GP13)</span></button>
+          <button type="button" class="button" id="press-black"><span class="button-main">Black</span>
+<span class="button-action">Reset (GP14)</span></button>
+          <button type="button" class="button" id="press-yellow"><span class="button-main">Yellow</span>
+<span class="button-action">+1 min (GP15)</span></button>
+        </div>
+        <p class="error" id="press-error" hidden></p>
+        <p class="caption" id="press-caption">The code reads the buttons once for each loop. It does not debounce. Hold a button to keep the action active.</p>
+
+        <div class="hold-grid three">
+          <label class="checkbox"><input type="checkbox" id="hold-white"><span>Hold White</span></label>
+          <label class="checkbox"><input type="checkbox" id="hold-black"><span>Hold Black</span></label>
+          <label class="checkbox"><input type="checkbox" id="hold-yellow"><span>Hold Yellow</span></label>
+        </div>
+        <p class="caption">White loads the selected time. Black sets the timer to zero. Yellow adds 1 minute for each loop.</p>
+
+        <hr class="separator">
+
+        <h2 class="section-title">Option inputs</h2>
+        <p class="caption">The code reads opt0 to opt3 one time at startup. A checked box is a high input and a bit value of 1. Reset to apply a change.</p>
+        <div class="jumpers">
+          <label class="jumper"><input type="checkbox" id="option-0"><span>opt0 (GP22)</span></label>
+          <label class="jumper"><input type="checkbox" id="option-1"><span>opt1 (GP21)</span></label>
+          <label class="jumper"><input type="checkbox" id="option-2"><span>opt2 (GP19)</span></label>
+          <label class="jumper"><input type="checkbox" id="option-3"><span>opt3 (GP18)</span></label>
+        </div>
+        <div class="jumper-summary" id="option-summary"></div>
+      </aside>
+
+      <section class="right" aria-label="Simulator status and debug output">
+        <div class="status-grid">
+          <div class="tile">
+            <div class="tile-title">Firmware state</div>
+            <div class="tile-value state" id="state-value">TIME UP</div>
+            <div class="tile-sub" id="state-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Relay output (GP16)</div>
+            <div class="tile-value relay" id="relay-value">OFF</div>
+            <div class="tile-sub" id="relay-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Firmware timer</div>
+            <div class="tile-value time" id="time-value">0:00</div>
+            <div class="tile-sub" id="time-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Option</div>
+            <div class="tile-value option" id="option-value">0</div>
+            <div class="tile-sub" id="option-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Virtual time</div>
+            <div class="tile-value sim-time" id="sim-time-value">00:00:00.000</div>
+            <div class="tile-sub" id="sim-time-sub"></div>
+          </div>
+        </div>
+
+        <div class="debug-grid">
+          <section class="card variables-card">
+            <div class="panel-head">
+              <h2 class="section-title">Firmware variables</h2>
+              <span class="caption">live</span>
+            </div>
+            <div class="variables-scroll">
+              <table class="variables-table" aria-label="Firmware variables">
+                <thead>
+                  <tr>
+                    <th scope="col">Variable</th>
+                    <th scope="col">Value</th>
+                  </tr>
+                </thead>
+                <tbody id="variables-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card log-card">
+            <div class="panel-head">
+              <h2 class="section-title">Event log</h2>
+              <button type="button" class="button small" id="clear-log-button">Clear log</button>
+            </div>
+            <div class="log-body" id="log-body" role="log" aria-label="Event log"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-title">
+    <h2 id="info-title"></h2>
+    <p id="info-message"></p>
+    <form method="dialog">
+      <button type="submit" class="button primary">OK</button>
+    </form>
+  </dialog>
+
+  <script src="simulator_core.js"></script>
+  <script src="simulator_ui.js"></script>
+</body>
+</html>
