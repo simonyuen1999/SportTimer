@@ -2,6 +2,8 @@
 
 CircuitPython countdown timer for a wooden box. The project uses a Raspberry Pi Pico board with CircuitPython 8.2.x. It controls two 256-LED panels, a 7-LED group, an SSD1306 organic light-emitting diode (OLED) display, three buttons, four option inputs, and a buzzer relay.
 
+* Simulators: [simulator_tk.py](simulator_tk.py) and [simulator.html](simulator.html)
+
 ## Circuit implementation
 
 ![WoodBox timer circuit implementation in the wooden box](WoodBox_Timer.jpg)
@@ -194,6 +196,97 @@ Expected result:
 - The blinking markers flash red.
 - The 7-LED group is off.
 - The buzzer relay is off.
+
+## Simulator and debugger
+
+Two simulators are available:
+
+- `simulator_tk.py` is a desktop simulator and debugger. It uses Python 3 and Tkinter.
+- `simulator.html` is a browser simulator and debugger. It uses `simulator.css`, `simulator_core.js`, `simulator_ui.js`, and `firmware_viewer.html`.
+
+Both simulators read `code.py`. The desktop simulator reads the file at startup. The browser simulator reads the file when the page loads. A page reload reads the current file. The models do not execute the CircuitPython code. If the control flow changes, update `simulator_core.py` and `simulator_core.js` to match.
+
+The models use virtual time. A normal loop is 1 s. The buzzer branch in `code.py` sleeps for 2 s and then for 1 s. The models split that blocking pass into three 1 s steps so the relay state stays visible. The time speed changes the rate of virtual time only. The models do not model CPU time, NeoPixel data time, OLED I2C time, relay mechanics, or electrical noise.
+
+The 512-LED display has two 16 x 16 panels. The display card puts the two panels in the top row and the OLED and 7-LED circle in the row below. The 32 x 16 logical display uses the `dot()` and `dotOn2Panel()` mapping in `code.py`. The simulator shows LED 0-255 on the left half and LED 256-511 on the right half. The code comments call LED 0-255 the right panel and LED 256-511 the left panel. The digits use the `draw0()` to `draw9()` bitmaps. The blinking markers use the eight indexes in `blinking()`. The 7-LED group is a separate circle. The OLED is an SSD1306 128 x 64 display.
+
+The raw NeoPixel digit color is `(8, 0, 0)` or `(0, 8, 0)`. The 512-LED display brightness is 0.2. The 7-LED brightness is 0.5. The simulators apply a preview gain of 80 to make the LEDs visible. The inspector shows the raw RGB value for the selected 512-LED or 7-LED. The OLED message uses a monospace approximation of the built-in SSD1306 font.
+
+The models simulate the three buttons on GP13 to GP15, the four option inputs on GP18 to GP19 and GP21 to GP22, the 7-LED blink, the blinking markers, the digit color change at 60 s, the OLED message, the time-up message, the 2 s relay pulse, and the buzzer flag. The buttons have no debounce and are read one time for each loop. The option inputs are read one time at startup.
+
+![WoodBox timer browser simulator during a countdown](simulator_browser_preview.png)
+
+### Run the desktop simulator
+
+Prerequisites: Python 3 with Tkinter.
+
+1. Open a terminal in the repository root.
+2. Run this command:
+   ```powershell
+   python WoodBox_Timer_2x256_LED\simulator_tk.py
+   ```
+   The simulator window opens. The time speed is 10x. The 512-LED display shows `000`, the OLED shows `Time up`, and the 7-LED circle is off.
+
+Click `code.py` in the subtitle to open the colorized source in a new window. If the file is not available, an Info window appears.
+
+### Run the browser simulator
+
+Prerequisites: a web browser.
+
+1. Open `WoodBox_Timer_2x256_LED/simulator.html` in the web browser.
+   The simulator page opens. The time speed is 10x. The 512-LED display shows `000`, the OLED shows `Time up`, and the 7-LED circle is off.
+
+The source link needs HTTP. If you open `simulator.html` directly, the link shows an Info window.
+
+To read the constants, digit bitmaps, and blink markers from `code.py`, serve the directory over HTTP:
+
+1. Open a terminal in the `WoodBox_Timer_2x256_LED` directory.
+2. Run this command:
+   ```powershell
+   python -m http.server 8000
+   ```
+3. Open `http://localhost:8000/simulator.html` in the web browser.
+   The page shows `Firmware constants and display tables: loaded from code.py`.
+4. Click `code.py` in the subtitle to open the colorized source in a new page.
+   If the file is not available, the simulator shows an Info window.
+
+### Deploy the browser simulator
+
+Copy these files to one directory on the web server:
+
+- `simulator.html`
+- `simulator.css`
+- `simulator_core.js`
+- `simulator_ui.js`
+- `firmware_viewer.html`
+
+To let the page read the firmware constants, copy `code.py` to the same directory. If the file is not available or cannot be read, the page uses the built-in snapshot.
+
+The page does not execute the CircuitPython control flow. If the firmware control flow changes, update `simulator_core.js` and `simulator_core.py`. The desktop simulator reads `code.py` at startup.
+
+If you do not deploy `code.py`, update `DEFAULT_FIRMWARE_CONFIG` in `simulator_core.js` when the code constants change.
+
+The web server serves `code.py` as a static file. Do not deploy the file if the firmware source must not be public. The page still operates with the built-in snapshot.
+
+### Simulator controls
+
+| Control | Action |
+| --- | --- |
+| Time speed | Set the virtual time rate. The presets go from 0.25x to 10000x and include 50x. The desktop simulator accepts a typed rate. In the browser simulator, select `Custom…` to type another rate. The CPU limits the actual rate at high settings. The `CPU limit` text shows when this limit is active. |
+| Pause / Run | Stop or continue virtual time. Press F5 for the same action. |
+| Step loop | Pause and run one 1 s loop slice. A normal loop is one slice. The buzzer pass uses three slices. |
+| Step 1 s | Pause and advance virtual time by 1 s. |
+| Press time | Set the button press time. The default is 1000 ms, which is one loop. |
+| White (Start) / Black (Reset) / Yellow (+1 min) | Hold the selected button at HIGH for the press time. White loads `defaultValue[option]`. Black sets the timer to zero. Yellow adds 60 s. Press F6 for White, F7 for Yellow, and F8 for Black. |
+| Hold White / Black / Yellow | Keep the selected button at HIGH. Clear the box to release the button. |
+| Option inputs | Set the option bit values. The code reads opt0 to opt3 at startup. A change needs Reset. The selected option shows below the boxes. |
+| Reset | Run the startup code again. The simulator applies the selected option inputs and pauses. |
+| Clear log | Remove the current text from the event log. New events continue to appear. |
+| code.py link | Open a colorized view of the source. The desktop simulator opens a new window. The browser simulator opens a new page when the directory is served over HTTP. If the file is not available, the simulator shows an Info window. |
+
+The event log shows startup, button actions, serial `Pin:` messages, and relay changes. The **FIRMWARE VARIABLES** table shows the live model variables. Click a 512-LED or a 7-LED to inspect its raw value. The inspector also shows the 512-LED chain index and the logical position.
+
+The 512-LED display uses the code.py 32 x 16 logical order. The 7-LED circle uses the code.py LED7 array. The OLED shows the same two messages as the firmware. The 7-LED circle and the blinking markers alternate on consecutive loops. The 7-LED group is off when the timer is zero.
 
 ## Change history
 
