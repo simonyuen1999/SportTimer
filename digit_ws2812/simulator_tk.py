@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -26,6 +27,19 @@ APP_TITLE = "digit_ws2812 Simulator / Debugger"
 
 FONT_UI = "Segoe UI"
 FONT_MONO = "Consolas"
+CODE_FONT_SIZE = 11
+MONO_FONT_CANDIDATES = (
+    "JetBrains Mono",
+    "Cascadia Mono",
+    "SF Mono",
+    "Menlo",
+    "Consolas",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Courier New",
+)
+BUTTON_GREEN_ON_LIGHT = "#166534"
+BUTTON_GREEN_ON_DARK = "#86efac"
 
 BG = "#edf2f6"
 CARD = "#ffffff"
@@ -227,6 +241,14 @@ def _display_value(name: str, value: object) -> str:
     return str(value)
 
 
+def _choose_mono_font(root: tk.Misc) -> str:
+    available = set(tkfont.families(root))
+    for family in MONO_FONT_CANDIDATES:
+        if family in available:
+            return family
+    return "Courier"
+
+
 def _hex(color: Color) -> str:
     return f"#{int(color.r):02x}{int(color.g):02x}{int(color.b):02x}"
 
@@ -283,6 +305,9 @@ class SimulatorApp:
     """Tk front end for SimulatorCore."""
 
     def __init__(self, root: tk.Tk, core: SimulatorCore | None = None) -> None:
+        global FONT_MONO
+        FONT_MONO = _choose_mono_font(root)
+        self._window_system = root.tk.call("tk", "windowingsystem")
         self.root = root
         self.core = core if core is not None else SimulatorCore()
         self.running = True
@@ -398,15 +423,15 @@ class SimulatorApp:
         styles = {
             "primary": {
                 "bg": ACCENT,
-                "fg": "#ffffff",
+                "fg": BUTTON_GREEN_ON_DARK,
                 "activebackground": ACCENT_DARK,
-                "activeforeground": "#ffffff",
+                "activeforeground": BUTTON_GREEN_ON_DARK,
             },
             "blue": {
                 "bg": BLUE,
-                "fg": "#ffffff",
+                "fg": BUTTON_GREEN_ON_DARK,
                 "activebackground": BLUE_DARK,
-                "activeforeground": "#ffffff",
+                "activeforeground": BUTTON_GREEN_ON_DARK,
             },
             "secondary": {
                 "bg": "#e6eef5",
@@ -427,6 +452,15 @@ class SimulatorApp:
                 "activeforeground": TEXT,
             },
         }
+        green = (
+            BUTTON_GREEN_ON_LIGHT
+            if self._window_system == "aqua"
+            else BUTTON_GREEN_ON_DARK
+        )
+        styles["primary"]["fg"] = green
+        styles["primary"]["activeforeground"] = green
+        styles["blue"]["fg"] = green
+        styles["blue"]["activeforeground"] = green
         options = styles[kind]
         return tk.Button(
             parent,
@@ -1466,7 +1500,7 @@ class FirmwareViewer(tk.Toplevel):
             highlightthickness=0,
             padx=14,
             pady=12,
-            font=(FONT_MONO, 10),
+            font=(FONT_MONO, CODE_FONT_SIZE),
             wrap="none",
             state="normal",
         )
@@ -1509,10 +1543,14 @@ class FirmwareViewer(tk.Toplevel):
 
     def _configure_tags(self) -> None:
         self.code_text.tag_configure(
-            "comment", foreground=CODE_COMMENT, font=(FONT_MONO, 10, "italic")
+            "comment",
+            foreground=CODE_COMMENT,
+            font=(FONT_MONO, CODE_FONT_SIZE, "italic"),
         )
         self.code_text.tag_configure(
-            "keyword", foreground=CODE_KEYWORD, font=(FONT_MONO, 10, "bold")
+            "keyword",
+            foreground=CODE_KEYWORD,
+            font=(FONT_MONO, CODE_FONT_SIZE, "bold"),
         )
         self.code_text.tag_configure("type", foreground=CODE_TYPE)
         self.code_text.tag_configure("string", foreground=CODE_STRING)

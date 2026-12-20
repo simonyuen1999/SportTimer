@@ -9,6 +9,7 @@ for 3 seconds at 0:00 to sound a USB‑C rechargeable horn/buzzer.
 * Circuit diagram (vector): [circuit-diagram.svg](circuit-diagram.svg)
 * Hardware photos: [images/Front.JPEG](images/Front.JPEG) and [images/Back.JPEG](images/Back.JPEG)
 * Buzzer reference photo: [images/Buzzer.JPEG](images/Buzzer.JPEG)
+* Simulators: [simulator_tk.py](simulator_tk.py) and [simulator.html](simulator.html)
 
 ---
 
@@ -375,3 +376,91 @@ run would be silent.
 | Relay clicks at power‑up | Module is active LOW – swap `RELAY_ON` / `RELAY_OFF` |
 | OLED resets or flickers when the relay closes | 5 V rail sagging: check C1/C2, that the CKCS BS01 can deliver the ~100 mA relay peak, and the battery charge |
 | Buzzer never sounds | Relay wired to `NC` instead of `NO`, or the horn's control pair identified incorrectly ([CIRCUIT.md §6](CIRCUIT.md)) |
+
+---
+
+## 8. Simulator and debugger
+
+Two simulators are available:
+
+- `simulator_tk.py` is a desktop simulator and debugger. It uses Python 3 and Tkinter.
+- `simulator.html` is a browser simulator and debugger. It uses `simulator.css`, `simulator_core.js`, `simulator_ui.js`, and `firmware_viewer.html`.
+
+Both simulators read the constants and tables from `ArdTimer.ino`. They read the timing values, pin numbers, preset table, display layout, `VERSION`, `RELEASE`, and simulation switches. The desktop simulator reads the file at startup. The browser simulator reads the file when the page loads. A reload reads the current file. The models do not execute the C++ code. If the control flow changes, update `simulator_core.py` and `simulator_core.js` to match.
+
+The C++ `loop()` has no delay. The models use a 10 ms virtual loop step. The time speed changes the rate of virtual time only. The models do not model CPU time, OLED I2C time, relay mechanics, or electrical noise. The OLED display uses the firmware baselines and text. The U8g2 bitmap fonts are approximated.
+
+The models simulate the splash, idle label, countdown, short press, long press, alarm, relay, status LED, button debounce, and live jumper changes. If `SIMULATION` is 1, the models use `SIM_PRESET_MINUTES` and auto-start after `SIM_AUTO_START_MS` while idle. The jumpers then do not change the preset.
+
+![ArdTimer browser simulator during a countdown](simulator_browser_preview.png)
+
+### Run the desktop simulator
+
+Prerequisites: Python 3 with Tkinter.
+
+1. Open a terminal in the repository root.
+2. Run this command:
+   ```powershell
+   python ArdTimer\simulator_tk.py
+   ```
+   The simulator window opens. The time speed is 10x. The display shows the 2 s splash, then the idle screen.
+
+Click `ArdTimer.ino` in the subtitle to open the colorized source in a new window. If the file is not available, an Info window appears.
+
+### Run the browser simulator
+
+Prerequisites: a web browser.
+
+1. Open `ArdTimer/simulator.html` in the web browser.
+   The simulator page opens. The time speed is 10x. The display shows the 2 s splash, then the idle screen.
+
+The source link needs HTTP. If you open `simulator.html` directly, the link shows an Info window.
+
+To read the firmware constants from `ArdTimer.ino`, serve the directory over HTTP:
+
+1. Open a terminal in the `ArdTimer` directory.
+2. Run this command:
+   ```powershell
+   python -m http.server 8000
+   ```
+3. Open `http://localhost:8000/simulator.html` in the web browser.
+   The page shows `Firmware constants: loaded from ArdTimer.ino`.
+4. Click `ArdTimer.ino` in the subtitle to open the colorized source in a new page.
+   If the file is not available, the simulator shows an Info window.
+
+### Deploy the browser simulator
+
+Copy these files to one directory on the web server:
+
+- `simulator.html`
+- `simulator.css`
+- `simulator_core.js`
+- `simulator_ui.js`
+- `firmware_viewer.html`
+
+To let the page read the firmware constants, copy `ArdTimer.ino` to the same directory. If the file is not available or cannot be read, the page uses the built-in snapshot.
+
+The page does not execute the C++ control flow. If the firmware control flow changes, update `simulator_core.js` and `simulator_core.py`. The desktop simulator reads `ArdTimer.ino` at startup.
+
+If you do not deploy `ArdTimer.ino`, update `DEFAULT_FIRMWARE_CONFIG` in `simulator_core.js` when the firmware constants change.
+
+The web server serves `ArdTimer.ino` as a static file. Do not deploy the file if the firmware source must not be public. The page still operates with the built-in snapshot.
+
+### Simulator controls
+
+| Control | Action |
+| --- | --- |
+| Time speed | Set the virtual time rate. The presets go from 0.25x to 10000x and include 50x. The desktop simulator accepts a typed rate. In the browser simulator, select `Custom…` to type another rate. The CPU limits the actual rate at high settings. The `CPU limit` text shows when this limit is active. |
+| Pause / Run | Stop or continue virtual time. Press F5 for the same action. |
+| Step loop | Pause and run one `loop()` call. One call advances virtual time by 10 ms. |
+| Step 1 s | Pause and run 100 `loop()` calls. |
+| Press button | Hold D2 at LOW for the selected virtual time. The default press is 400 ms. Press F6 for the same action. |
+| Hold D2 at LOW | Keep D2 at LOW. Clear the box to set D2 to HIGH. |
+| Preset jumpers | Set the jumper bits. A checked box is an inserted jumper and a bit value of 1. The firmware reads the jumpers while idle. The selected preset shows below the boxes. |
+| Reset | Run `setup()` again. The simulator applies the selected jumper bits and pauses. |
+| Clear log | Remove the current text from the event log. New events continue to appear. |
+| ArdTimer.ino link | Open a colorized view of the firmware source. The desktop simulator opens a new window. The browser simulator opens a new page when the directory is served over HTTP. If the file is not available, the simulator shows an Info window. |
+
+The button debounce time is 25 ms. A button pulse shorter than the debounce window is ignored. The event log shows a warning for this condition. A press held for 700 ms while a countdown runs resets the timer to idle.
+
+The **FIRMWARE VARIABLES** table shows the live model variables. The event log shows state changes, button actions, countdown steps, relay changes, jumper changes, and simulation events.
