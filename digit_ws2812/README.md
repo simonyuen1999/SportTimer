@@ -139,17 +139,26 @@ Define `DBG` before compiling to enable serial debug output at 115200 baud.
 
 ## Simulator and debugger
 
-`simulator_tk.py` is a desktop simulator and debugger for `digit_ws2812.ino`. It uses Python 3 and Tkinter. It does not need an Arduino board, the Arduino IDE, or the FastLED library.
+Two simulators are available:
+
+- `simulator_tk.py` is a desktop simulator and debugger. It uses Python 3 and Tkinter.
+- `simulator.html` is a browser simulator and debugger. It uses `simulator.css`, `simulator_core.js`, `simulator_ui.js`, and `firmware_viewer.html`.
+
+Both simulators have a clickable `digit_ws2812.ino` link in the header. The link opens a colorized source view.
+
+You do not need an Arduino board, the Arduino IDE, or the FastLED library.
 
 ![digit_ws2812 simulator at the zero popup with the relay on](simulator_preview.png)
 
-The simulator uses the behavioral model in `simulator_core.py`. At startup, the model reads the timing constants, pin numbers, digit positions, `MIN_TABLE`, and `dg` from `digit_ws2812.ino`. The model does not execute the C++ code. If the firmware control flow changes, update `simulator_core.py` to match.
+The desktop simulator uses the behavioral model in `simulator_core.py`. At startup, the model reads the timing constants, pin numbers, digit positions, `MIN_TABLE`, and `dg` from `digit_ws2812.ino`. The browser simulator uses `simulator_core.js`. It reads the same values when the page is served over HTTP and the file is in the same directory. The browser reads the file when the page loads. A page reload reads the current file. If you open `simulator.html` directly, the simulator uses a built-in snapshot of the firmware constants.
 
-The model uses virtual time. The time speed changes the rate of virtual time only. The countdown, touch debounce, blink timers, zero popup, and relay pulse use the same virtual clock. The model keeps the 100 ms loop period. It does not model CPU execution time, FastLED output time, or electrical noise.
+The models do not execute the C++ code. If the firmware control flow changes, update `simulator_core.py` and `simulator_core.js` to match.
+
+The models use virtual time. The time speed changes the rate of virtual time only. The countdown, touch debounce, blink timers, zero popup, and relay pulse use the same virtual clock. The models keep the 100 ms loop period. They do not model CPU execution time, FastLED output time, or electrical noise.
 
 The LED display shows the raw CRGB values from the last `FastLED.show()` call. It does not apply the FastLED master brightness or the color correction. Always do the final check on the hardware with the Arduino IDE.
 
-### Run the simulator
+### Run the desktop simulator
 
 Prerequisites: Python 3 with Tkinter.
 
@@ -160,11 +169,54 @@ Prerequisites: Python 3 with Tkinter.
    ```
    The simulator window opens. The time speed is 10x. The timer waits for start and shows `MIN:00`.
 
+Click `digit_ws2812.ino` in the subtitle to open the colorized source in a new window. If the file is not available, an Info window appears.
+
+### Run the browser simulator
+
+Prerequisites: a web browser.
+
+1. Open `digit_ws2812/simulator.html` in the web browser.
+   The simulator opens. The time speed is 10x. The timer waits for start and shows `MIN:00`.
+
+The source link needs HTTP. If you open `simulator.html` directly, the link shows an Info window.
+
+![Browser simulator at the zero popup with the relay on](simulator_browser_preview.png)
+
+To read the firmware constants from `digit_ws2812.ino`, serve the directory over HTTP:
+
+1. Open a terminal in the `digit_ws2812` directory.
+2. Run this command:
+   ```powershell
+   python -m http.server 8000
+   ```
+3. Open `http://localhost:8000/simulator.html` in the web browser.
+   The page shows `Firmware constants: loaded from digit_ws2812.ino`.
+4. Click `digit_ws2812.ino` in the subtitle to open the colorized source in a new page.
+   If the file is not available, the simulator shows an Info window.
+
+### Deploy the browser simulator
+
+Copy these files to one directory on the web server:
+
+- `simulator.html`
+- `simulator.css`
+- `simulator_core.js`
+- `simulator_ui.js`
+- `firmware_viewer.html`
+
+To let the page read the firmware constants, copy `digit_ws2812.ino` to the same directory. If the file is not available or cannot be read, the page uses the built-in snapshot.
+
+The page does not execute the C++ control flow. If the firmware control flow changes, update `simulator_core.js` and `simulator_core.py`. The desktop simulator reads `digit_ws2812.ino` at startup.
+
+If you do not deploy `digit_ws2812.ino`, update `DEFAULT_FIRMWARE_CONFIG` in `simulator_core.js` when the firmware constants change.
+
+The web server serves `digit_ws2812.ino` as a static file. Do not deploy the file if the firmware source must not be public. The page still operates with the built-in snapshot.
+
 ### Simulator controls
 
 | Control | Action |
 | --- | --- |
-| Time speed | Set the virtual time rate. The presets go from 0.25x to 10000x. The CPU limits the actual rate at high settings. The `CPU limit` text shows when this limit is active. |
+| Time speed | Set the virtual time rate. The presets go from 0.25x to 10000x and include 50x. The desktop simulator accepts a typed rate. In the browser simulator, select `Custom…` to type another rate. The CPU limits the actual rate at high settings. The `CPU limit` text shows when this limit is active. |
 | Pause / Run | Stop or continue virtual time. Press F5 for the same action. |
 | Step loop | Pause and run one `loop()` call. One call advances virtual time by 100 ms. |
 | Step 1 s | Pause and run ten `loop()` calls. |
@@ -173,6 +225,7 @@ Prerequisites: Python 3 with Tkinter.
 | MIN jumpers A4 to A7 | Set the jumper bits. A checked box is an inserted jumper and a bit value of 1. The selected MIN value shows below the checkboxes. |
 | Reset | Run `setup()` again. The simulator applies the selected jumper bits and pauses. |
 | Clear log | Remove the current text from the event log. New events continue to appear. |
+| digit_ws2812.ino link | Open a colorized view of the firmware source. The desktop simulator opens a new window. The browser simulator opens a new page when the directory is served over HTTP. If the file is not available, the simulator shows an Info window. |
 
 The debounce time is 200 ms. A D4 pulse shorter than the debounce window does not start the timer. The event log shows a warning for this condition.
 
@@ -197,6 +250,9 @@ The expected result is `OK`.
 - **2026-Dec-19**: Fixed the first digit (10's MIN) display. When the remaining minutes are below 10, the first digit is now cleared and shows no digit. Previously, the old first digit stayed lit.
 - **2026-Dec-19 (simulator)**: Added the Tk simulator, the behavioral model, the model tests, and the simulator preview.
 - **2026-Dec-19 (minutes digit 1)**: Changed the minutes ones digit to show `1` with the narrow pattern (LED 13..19). Previously, only the seconds ones digit used the narrow pattern.
+- **2026-Dec-20 (browser simulator)**: Added the browser simulator, the JavaScript model, and the browser user interface.
+- **2026-Dec-20 (browser speed control)**: Changed the browser speed control to a visible preset selector. The presets include 50x. Added a custom speed field.
+- **2026-Dec-20 (source viewer)**: Added a clickable `digit_ws2812.ino` link to the header. The browser simulator opens a colorized source page. The desktop simulator opens a colorized source window. Both show an Info window if the file is not available.
 
 ## Appendix: Implementation Note
 

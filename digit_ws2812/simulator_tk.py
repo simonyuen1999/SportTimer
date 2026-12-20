@@ -10,14 +10,16 @@ FastLED installation, or Arduino CLI is necessary.
 
 from __future__ import annotations
 
+import re
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 
 if __package__:
-    from .simulator_core import Color, SimEvent, SimulatorCore
+    from .simulator_core import Color, FIRMWARE_FILE, SimEvent, SimulatorCore
 else:
-    from simulator_core import Color, SimEvent, SimulatorCore
+    from simulator_core import Color, FIRMWARE_FILE, SimEvent, SimulatorCore
 
 
 APP_TITLE = "digit_ws2812 Simulator / Debugger"
@@ -127,6 +129,81 @@ LOG_TAG_COLORS = {
     "window": "#fdba74",
     "warning": "#fb923c",
 }
+
+CODE_BG = "#08111b"
+CODE_TEXT = "#d7e3ee"
+CODE_COMMENT = "#7f9a72"
+CODE_KEYWORD = "#7dd3fc"
+CODE_TYPE = "#4ec9b0"
+CODE_STRING = "#fdba74"
+CODE_NUMBER = "#c4b5fd"
+CODE_PREPROCESSOR = "#f0abfc"
+CODE_FUNCTION = "#fcd34d"
+
+CPP_KEYWORDS = frozenset({
+    "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor",
+    "break", "case", "catch", "class", "compl", "const", "constexpr",
+    "const_cast", "continue", "decltype", "default", "delete", "do",
+    "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false",
+    "for", "friend", "goto", "if", "inline", "mutable", "namespace", "new",
+    "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq",
+    "private", "protected", "public", "register", "reinterpret_cast",
+    "return", "static_assert", "static_cast", "struct", "switch", "template",
+    "this", "thread_local", "throw", "true", "try", "typedef", "typeid",
+    "typename", "union", "using", "virtual", "volatile", "while", "xor",
+    "xor_eq",
+})
+
+CPP_TYPES = frozenset({
+    "bool", "boolean", "byte", "char", "char16_t", "char32_t", "double",
+    "float", "int", "int8_t", "int16_t", "int32_t", "int64_t", "long",
+    "short", "signed", "size_t", "uint8_t", "uint16_t", "uint32_t",
+    "uint64_t", "unsigned", "void", "wchar_t", "word", "CRGB", "String",
+    "UINT",
+})
+
+_CPP_TOKEN_RE = re.compile(
+    r"(?P<comment>/\*.*?\*/|//[^\n]*)|"
+    r'(?P<string>"(?:\\.|[^"\\])*")|'
+    r"(?P<char>'(?:\\.|[^'\\])*')|"
+    r"(?P<preprocessor>^[ \t]*#[^\n]*(?:\\\n[^\n]*)*)|"
+    r"(?P<number>\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)[uUlLfF]*\b)|"
+    r"(?P<identifier>[A-Za-z_]\w*)",
+    re.MULTILINE | re.DOTALL,
+)
+_CPP_FUNCTION_RE = re.compile(r"\s*\(")
+
+
+def _cpp_tokens(source: str) -> list[tuple[int, int, str | None]]:
+    """Return source ranges and tag names for C++ syntax highlighting."""
+
+    tokens: list[tuple[int, int, str | None]] = []
+    for match in _CPP_TOKEN_RE.finditer(source):
+        kind = match.lastgroup
+        text = match.group()
+
+        if kind == "comment":
+            tag = "comment"
+        elif kind in ("string", "char"):
+            tag = "string"
+        elif kind == "preprocessor":
+            tag = "preprocessor"
+        elif kind == "number":
+            tag = "number"
+        elif kind == "identifier":
+            if text in CPP_TYPES:
+                tag = "type"
+            elif text in CPP_KEYWORDS:
+                tag = "keyword"
+            elif _CPP_FUNCTION_RE.match(source, match.end()):
+                tag = "function"
+            else:
+                tag = None
+        else:
+            tag = None
+
+        tokens.append((match.start(), match.end(), tag))
+    return tokens
 
 
 def _format_speed(value: float) -> str:
@@ -389,13 +466,34 @@ class SimulatorApp:
             fg=TEXT,
             bg=BG,
         ).pack(anchor="w")
+        subtitle = tk.Frame(titles, bg=BG)
+        subtitle.pack(anchor="w")
         tk.Label(
-            titles,
-            text="Virtual-time model of digit_ws2812.ino   |   F5: Run or Pause   |   F6: Pulse touch",
+            subtitle,
+            text="Virtual-time model of ",
             font=(FONT_UI, 9),
             fg=MUTED,
             bg=BG,
-        ).pack(anchor="w")
+        ).pack(side="left")
+        self.firmware_link = tk.Label(
+            subtitle,
+            text=FIRMWARE_FILE.name,
+            font=(FONT_UI, 9, "underline"),
+            fg=ACCENT_DARK,
+            bg=BG,
+            cursor="hand2",
+        )
+        self.firmware_link.pack(side="left")
+        self.firmware_link.bind(
+            "<Button-1>", lambda _event: self._open_firmware_viewer()
+        )
+        tk.Label(
+            subtitle,
+            text="   |   F5: Run or Pause   |   F6: Pulse touch",
+            font=(FONT_UI, 9),
+            fg=MUTED,
+            bg=BG,
+        ).pack(side="left")
         self.header_speed_label = tk.Label(
             header,
             text="",
@@ -406,6 +504,26 @@ class SimulatorApp:
             pady=5,
         )
         self.header_speed_label.pack(side="right", anchor="center")
+
+    def _open_firmware_viewer(self) -> None:
+        firmware_path = FIRMWARE_FILE.resolve()
+        if not firmware_path.is_file():
+            messagebox.showinfo(
+                APP_TITLE,
+                f"{firmware_path.name} was not found.\n{firmware_path}",
+                parent=self.root,
+            )
+            return
+        try:
+            source = firmware_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            messagebox.showinfo(
+                APP_TITLE,
+                f"Cannot read {firmware_path.name}.\n{error}",
+                parent=self.root,
+            )
+            return
+        FirmwareViewer(self.root, firmware_path, source)
 
     def _build_display_card(self) -> None:
         card = tk.Frame(
@@ -1292,6 +1410,130 @@ class SimulatorApp:
                 pass
             self._tick_job = None
         self.root.destroy()
+
+
+class FirmwareViewer(tk.Toplevel):
+    """Colorized, read-only view of the C++ firmware source."""
+
+    def __init__(self, parent: tk.Misc, path: Path, source: str) -> None:
+        super().__init__(parent)
+        self.title(f"{path.name} - Source Viewer")
+        self.configure(bg=BG)
+        self.minsize(720, 480)
+        self.geometry("1060x760")
+
+        container = tk.Frame(self, bg=BG)
+        container.pack(fill="both", expand=True, padx=18, pady=(14, 16))
+
+        header = tk.Frame(container, bg=BG)
+        header.pack(fill="x")
+        tk.Label(
+            header,
+            text=path.name,
+            font=(FONT_UI, 18, "bold"),
+            fg=TEXT,
+            bg=BG,
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            header,
+            text=str(path),
+            font=(FONT_MONO, 9),
+            fg=MUTED,
+            bg=BG,
+            anchor="w",
+        ).pack(fill="x", pady=(2, 0))
+
+        code_frame = tk.Frame(
+            container,
+            bg=CODE_BG,
+            highlightbackground="#22394d",
+            highlightthickness=1,
+        )
+        code_frame.pack(fill="both", expand=True, pady=(10, 0))
+        code_frame.grid_rowconfigure(0, weight=1)
+        code_frame.grid_columnconfigure(0, weight=1)
+
+        self.code_text = tk.Text(
+            code_frame,
+            bg=CODE_BG,
+            fg=CODE_TEXT,
+            insertbackground=CODE_TEXT,
+            selectbackground="#1d4057",
+            selectforeground=CODE_TEXT,
+            relief="flat",
+            bd=0,
+            highlightthickness=0,
+            padx=14,
+            pady=12,
+            font=(FONT_MONO, 10),
+            wrap="none",
+            state="normal",
+        )
+        self.code_text.grid(row=0, column=0, sticky="nsew")
+        vscroll = tk.Scrollbar(
+            code_frame,
+            orient="vertical",
+            command=self.code_text.yview,
+            bg="#22384c",
+            activebackground="#385a76",
+            troughcolor="#0a1724",
+            highlightthickness=0,
+            bd=0,
+            relief="flat",
+            width=11,
+        )
+        vscroll.grid(row=0, column=1, sticky="ns")
+        hscroll = tk.Scrollbar(
+            code_frame,
+            orient="horizontal",
+            command=self.code_text.xview,
+            bg="#22384c",
+            activebackground="#385a76",
+            troughcolor="#0a1724",
+            highlightthickness=0,
+            bd=0,
+            relief="flat",
+        )
+        hscroll.grid(row=1, column=0, sticky="ew")
+        self.code_text.configure(
+            yscrollcommand=vscroll.set, xscrollcommand=hscroll.set
+        )
+
+        self._configure_tags()
+        self._insert_source(source)
+        self.code_text.configure(state="disabled")
+        self.code_text.yview_moveto(0)
+        self.code_text.xview_moveto(0)
+        self.lift()
+
+    def _configure_tags(self) -> None:
+        self.code_text.tag_configure(
+            "comment", foreground=CODE_COMMENT, font=(FONT_MONO, 10, "italic")
+        )
+        self.code_text.tag_configure(
+            "keyword", foreground=CODE_KEYWORD, font=(FONT_MONO, 10, "bold")
+        )
+        self.code_text.tag_configure("type", foreground=CODE_TYPE)
+        self.code_text.tag_configure("string", foreground=CODE_STRING)
+        self.code_text.tag_configure("number", foreground=CODE_NUMBER)
+        self.code_text.tag_configure(
+            "preprocessor", foreground=CODE_PREPROCESSOR
+        )
+        self.code_text.tag_configure("function", foreground=CODE_FUNCTION)
+
+    def _insert_source(self, source: str) -> None:
+        pos = 0
+        for start, end, tag in _cpp_tokens(source):
+            if start > pos:
+                self.code_text.insert("end", source[pos:start])
+            if tag is None:
+                self.code_text.insert("end", source[start:end])
+            else:
+                self.code_text.insert("end", source[start:end], tag)
+            pos = end
+        if pos < len(source):
+            self.code_text.insert("end", source[pos:])
 
 
 def main() -> None:

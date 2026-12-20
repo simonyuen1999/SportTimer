@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>digit_ws2812 Simulator / Debugger</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="simulator.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title">
+        <h1>digit_ws2812 Simulator / Debugger</h1>
+        <p class="subtitle">Virtual-time model of <a href="firmware_viewer.html" target="_blank" rel="noopener" id="firmware-link" aria-label="Show digit_ws2812.ino source">digit_ws2812.ino</a> &nbsp;|&nbsp; F5: Run or Pause &nbsp;|&nbsp; F6: Pulse touch</p>
+        <p class="config-note" id="config-note">Firmware constants: built-in snapshot</p>
+      </div>
+      <div class="speed-badge" id="header-speed">Time speed 10x</div>
+    </header>
+
+    <section class="display-card">
+      <canvas id="display" width="704" height="224" role="img"
+              aria-label="WS2812B 7-segment display. Click an LED to inspect it."></canvas>
+      <p class="inspector" id="inspector"></p>
+    </section>
+
+    <main class="lower">
+      <aside class="card controls" aria-label="Simulator controls">
+        <h2 class="section-title">Run control</h2>
+        <div class="button-row">
+          <button type="button" class="button primary" id="run-button">Pause</button>
+          <button type="button" class="button danger" id="reset-button">Reset</button>
+        </div>
+        <div class="button-row">
+          <button type="button" class="button" id="step-loop-button">Step loop</button>
+          <button type="button" class="button" id="step-second-button">Step 1 s</button>
+        </div>
+        <p class="caption" id="step-caption">Step pauses the timer. One loop is 100 ms.</p>
+
+        <hr class="separator">
+
+        <h2 class="section-title">Time speed and touch</h2>
+        <div class="field-row">
+          <label for="speed-select">Time speed</label>
+          <span class="speed-wrap">
+            <select id="speed-select" aria-label="Time speed preset">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+              <option value="5">5x</option>
+              <option value="10" selected>10x</option>
+              <option value="20">20x</option>
+              <option value="50">50x</option>
+              <option value="100">100x</option>
+              <option value="200">200x</option>
+              <option value="500">500x</option>
+              <option value="1000">1000x</option>
+              <option value="2000">2000x</option>
+              <option value="5000">5000x</option>
+              <option value="10000">10000x</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </span>
+        </div>
+        <div class="field-row" id="speed-custom-row" hidden>
+          <label for="speed-input">Custom speed</label>
+          <span class="speed-wrap">
+            <input id="speed-input" type="text" value="10"
+                   inputmode="decimal" autocomplete="off" spellcheck="false"
+                   aria-label="Custom time speed multiplier">
+            <span>x</span>
+          </span>
+        </div>
+
+        <div class="field-row touch-row">
+          <button type="button" class="button blue" id="pulse-button">Pulse touch</button>
+          <span class="touch-input">
+            <input id="pulse-ms-input" type="number" min="1" max="60000" step="50"
+                   value="400" aria-label="Touch pulse time in milliseconds">
+            <span>ms</span>
+          </span>
+        </div>
+        <p class="error" id="touch-error" hidden></p>
+        <p class="caption" id="touch-caption">Pulse sets D4 HIGH for this time. A D4 change must stay stable for more than 200 ms.</p>
+
+        <label class="checkbox">
+          <input type="checkbox" id="hold-checkbox">
+          <span>Hold D4 at HIGH</span>
+        </label>
+
+        <hr class="separator">
+
+        <h2 class="section-title">Min jumpers</h2>
+        <p class="caption">Inserted jumper = bit 1 (pin LOW). The firmware reads A4 to A7 in setup().</p>
+        <div class="jumpers">
+          <label class="jumper"><input type="checkbox" id="jumper-a4"><span>A4 MSB</span></label>
+          <label class="jumper"><input type="checkbox" id="jumper-a5"><span>A5</span></label>
+          <label class="jumper"><input type="checkbox" id="jumper-a6"><span>A6</span></label>
+          <label class="jumper"><input type="checkbox" id="jumper-a7"><span>A7 LSB</span></label>
+        </div>
+        <div class="jumper-summary" id="jumper-summary"></div>
+      </aside>
+
+      <section class="right" aria-label="Simulator status and debug output">
+        <div class="status-grid">
+          <div class="tile">
+            <div class="tile-title">Firmware state</div>
+            <div class="tile-value state" id="state-value">WAITING</div>
+            <div class="tile-sub" id="state-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Relay output (D9)</div>
+            <div class="tile-value relay" id="relay-value">OFF</div>
+            <div class="tile-sub" id="relay-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Firmware time</div>
+            <div class="tile-value time" id="time-value">0:00</div>
+            <div class="tile-sub" id="time-sub"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-title">Virtual time</div>
+            <div class="tile-value sim-time" id="sim-time-value">00:00:00.000</div>
+            <div class="tile-sub" id="sim-time-sub"></div>
+          </div>
+        </div>
+
+        <div class="debug-grid">
+          <section class="card variables-card">
+            <div class="panel-head">
+              <h2 class="section-title">Firmware variables</h2>
+              <span class="caption">live</span>
+            </div>
+            <div class="variables-scroll">
+              <table class="variables-table" aria-label="Firmware variables">
+                <thead>
+                  <tr>
+                    <th scope="col">Variable</th>
+                    <th scope="col">Value</th>
+                  </tr>
+                </thead>
+                <tbody id="variables-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card log-card">
+            <div class="panel-head">
+              <h2 class="section-title">Event log</h2>
+              <button type="button" class="button small" id="clear-log-button">Clear log</button>
+            </div>
+            <div class="log-body" id="log-body" role="log" aria-label="Event log"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-title">
+    <h2 id="info-title"></h2>
+    <p id="info-message"></p>
+    <form method="dialog">
+      <button type="submit" class="button primary">OK</button>
+    </form>
+  </dialog>
+
+  <script src="simulator_core.js"></script>
+  <script src="simulator_ui.js"></script>
+</body>
+</html>
