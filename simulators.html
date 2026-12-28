@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SportTimer simulators: 4-corner view</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --frame: #0b1f2a;
+      --frame-text: #e6f0f6;
+      --frame-muted: #9fb6c6;
+      --edge: #22394d;
+      --accent: #83d5c9;
+      --ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+        "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      background: var(--frame);
+      color: var(--frame-text);
+      font-family: var(--ui);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .bar {
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 16px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--edge);
+    }
+
+    .bar h1 {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+    }
+
+    .bar nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 14px;
+    }
+
+    .bar a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .bar a:hover {
+      color: #ffffff;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .bar a:focus-visible {
+      outline: 2px solid #99d5cd;
+      outline-offset: 2px;
+    }
+
+    .bar button {
+      padding: 2px 8px;
+      border: 1px solid #3a5a70;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--frame-muted);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .bar button:hover {
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .bar button:focus-visible {
+      outline: 2px solid #99d5cd;
+      outline-offset: 2px;
+    }
+
+    .grid {
+      display: grid;
+      flex: 1 1 auto;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, var(--top, 40%)) 10px minmax(0, 1fr);
+      gap: 3px;
+      min-height: 0;
+      padding: 3px;
+      background: var(--edge);
+    }
+
+    .corner {
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: #edf2f6;
+    }
+
+    .corner iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #edf2f6;
+    }
+
+    .splitter {
+      display: flex;
+      grid-column: 1 / -1;
+      align-items: center;
+      justify-content: center;
+      min-height: 10px;
+      cursor: row-resize;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .splitter::before {
+      width: 64px;
+      height: 4px;
+      border-radius: 999px;
+      background: #496c82;
+      content: "";
+      transition: width 120ms ease, background-color 120ms ease;
+    }
+
+    .splitter:hover::before,
+    .splitter:focus-visible::before,
+    body.is-resizing .splitter::before {
+      width: 88px;
+      background: var(--accent);
+    }
+
+    .splitter:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid #99d5cd;
+      outline-offset: -1px;
+    }
+
+    body.is-resizing {
+      cursor: row-resize;
+      user-select: none;
+    }
+
+    body.is-resizing iframe {
+      pointer-events: none;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-auto-rows: 520px;
+      }
+
+      .splitter,
+      .bar button {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <h1>SportTimer simulators: 4-corner view</h1>
+    <nav aria-label="Page links">
+      <a href="/simulator.html">Simulator list</a>
+      <a href="/">Site index</a>
+      <button type="button" id="reset-split">Reset split</button>
+    </nav>
+  </header>
+
+  <main class="grid" id="simulator-grid" aria-label="Four SportTimer simulators">
+    <section class="corner" aria-label="digit_ws2812 simulator">
+      <iframe src="/sim/digit_ws2812/simulator.html"
+              title="digit_ws2812 simulator" loading="eager"></iframe>
+    </section>
+    <section class="corner" aria-label="ArdTimer simulator">
+      <iframe src="/sim/ArdTimer/simulator.html"
+              title="ArdTimer simulator" loading="eager"></iframe>
+    </section>
+    <div class="splitter" id="row-splitter" role="separator"
+         aria-label="Resize the top and bottom rows"
+         aria-orientation="horizontal"
+         aria-valuemin="10" aria-valuemax="80" aria-valuenow="40"
+         tabindex="0"
+         title="Drag to change the row heights. Use the arrow keys. Double-click to reset."></div>
+    <section class="corner" aria-label="SportTimer7Seg simulator">
+      <iframe src="/sim/SportTimer7Seg/simulator.html"
+              title="SportTimer7Seg simulator" loading="eager"></iframe>
+    </section>
+    <section class="corner" aria-label="WoodBox_Timer_2x256_LED simulator">
+      <iframe src="/sim/WoodBox_Timer_2x256_LED/simulator.html"
+              title="WoodBox_Timer_2x256_LED simulator" loading="eager"></iframe>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE_KEY = "sporttimer.quad.topFraction";
+      const DEFAULT_FRACTION = 0.4;
+      const MIN_TOP_HEIGHT = 96;
+      const MIN_BOTTOM_HEIGHT = 160;
+      const KEYBOARD_STEP = 24;
+
+      const grid = document.getElementById("simulator-grid");
+      const splitter = document.getElementById("row-splitter");
+      const resetButton = document.getElementById("reset-split");
+
+      if (!grid || !splitter) {
+        return;
+      }
+
+      let topFraction = readFraction();
+      let drag = null;
+      let rafId = 0;
+      let pendingY = 0;
+
+      function readFraction() {
+        try {
+          const value = Number(window.localStorage.getItem(STORAGE_KEY));
+          if (Number.isFinite(value) && value > 0.05 && value < 0.95) {
+            return value;
+          }
+        } catch (error) {
+          // The default applies if the browser blocks storage.
+        }
+        return DEFAULT_FRACTION;
+      }
+
+      function saveFraction() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, String(topFraction));
+        } catch (error) {
+          // The split still works if the browser blocks storage.
+        }
+      }
+
+      function measure() {
+        const style = window.getComputedStyle(grid);
+        const paddingY =
+          (parseFloat(style.paddingTop) || 0) +
+          (parseFloat(style.paddingBottom) || 0);
+        const rowGap = parseFloat(style.rowGap) || 0;
+        const contentHeight = grid.clientHeight - paddingY;
+        const splitterHeight = splitter.offsetHeight || 0;
+        const rowsHeight = Math.max(
+          0,
+          contentHeight - splitterHeight - (rowGap * 2)
+        );
+        const minTop = Math.min(MIN_TOP_HEIGHT, rowsHeight);
+        const maxTop = Math.max(minTop, rowsHeight - MIN_BOTTOM_HEIGHT);
+        return { contentHeight, rowsHeight, minTop, maxTop };
+      }
+
+      function clampFraction(fraction) {
+        if (!Number.isFinite(fraction)) {
+          return DEFAULT_FRACTION;
+        }
+        return Math.max(0.05, Math.min(0.95, fraction));
+      }
+
+      function currentTopHeight() {
+        const topCorner = grid.querySelector(".corner");
+        return topCorner ? topCorner.getBoundingClientRect().height : 0;
+      }
+
+      function applyTopHeight(height) {
+        const layout = measure();
+        const clamped = Math.max(
+          layout.minTop,
+          Math.min(layout.maxTop, height)
+        );
+        grid.style.setProperty("--top", clamped + "px");
+
+        if (layout.rowsHeight > 0) {
+          const percent = Math.round((clamped / layout.rowsHeight) * 100);
+          const minPercent = Math.round(
+            (layout.minTop / layout.rowsHeight) * 100
+          );
+          const maxPercent = Math.round(
+            (layout.maxTop / layout.rowsHeight) * 100
+          );
+          splitter.setAttribute("aria-valuemin", String(minPercent));
+          splitter.setAttribute("aria-valuemax", String(maxPercent));
+          splitter.setAttribute("aria-valuenow", String(percent));
+          splitter.setAttribute(
+            "aria-valuetext",
+            "Top rows use " + percent + " percent"
+          );
+        }
+
+        return clamped;
+      }
+
+      function applyFraction(fraction) {
+        const layout = measure();
+        if (layout.contentHeight <= 0 || layout.rowsHeight <= 0) {
+          return;
+        }
+        applyTopHeight(layout.contentHeight * clampFraction(fraction));
+      }
+
+      function saveCurrentSplit() {
+        const layout = measure();
+        if (layout.contentHeight > 0) {
+          topFraction = clampFraction(
+            currentTopHeight() / layout.contentHeight
+          );
+          saveFraction();
+        }
+      }
+
+      function resetSplit() {
+        topFraction = DEFAULT_FRACTION;
+        saveFraction();
+        applyFraction(topFraction);
+      }
+
+      function beginDrag(event) {
+        if (event.button !== 0) {
+          return;
+        }
+
+        event.preventDefault();
+
+        if (splitter.setPointerCapture) {
+          splitter.setPointerCapture(event.pointerId);
+        }
+
+        document.body.classList.add("is-resizing");
+        drag = {
+          pointerId: event.pointerId,
+          startY: event.clientY,
+          startHeight: currentTopHeight(),
+        };
+      }
+
+      function moveDrag(event) {
+        if (!drag || event.pointerId !== drag.pointerId) {
+          return;
+        }
+
+        pendingY = event.clientY;
+        if (rafId) {
+          return;
+        }
+
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          if (!drag) {
+            return;
+          }
+          applyTopHeight(drag.startHeight + (pendingY - drag.startY));
+        });
+      }
+
+      function endDrag(event) {
+        if (!drag || event.pointerId !== drag.pointerId) {
+          return;
+        }
+
+        if (
+          splitter.hasPointerCapture &&
+          splitter.hasPointerCapture(event.pointerId)
+        ) {
+          splitter.releasePointerCapture(event.pointerId);
+        }
+
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+          applyTopHeight(drag.startHeight + (pendingY - drag.startY));
+        }
+
+        drag = null;
+        document.body.classList.remove("is-resizing");
+        saveCurrentSplit();
+        applyFraction(topFraction);
+      }
+
+      function onKeyDown(event) {
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
+
+        const layout = measure();
+        const step = event.shiftKey ? 8 : KEYBOARD_STEP;
+        let next = currentTopHeight();
+
+        switch (event.key) {
+          case "ArrowUp":
+            next -= step;
+            break;
+          case "ArrowDown":
+            next += step;
+            break;
+          case "Home":
+            next = layout.minTop;
+            break;
+          case "End":
+            next = layout.maxTop;
+            break;
+          default:
+            return;
+        }
+
+        event.preventDefault();
+        if (drag) {
+          return;
+        }
+
+        applyTopHeight(next);
+        saveCurrentSplit();
+      }
+
+      splitter.addEventListener("pointerdown", beginDrag);
+      splitter.addEventListener("pointermove", moveDrag);
+      splitter.addEventListener("pointerup", endDrag);
+      splitter.addEventListener("pointercancel", endDrag);
+      splitter.addEventListener("keydown", onKeyDown);
+      splitter.addEventListener("dblclick", resetSplit);
+
+      if (resetButton) {
+        resetButton.addEventListener("click", resetSplit);
+      }
+
+      window.addEventListener("resize", () => {
+        if (!drag) {
+          applyFraction(topFraction);
+        }
+      });
+
+      if ("ResizeObserver" in window) {
+        const observer = new ResizeObserver(() => {
+          if (!drag) {
+            applyFraction(topFraction);
+          }
+        });
+        observer.observe(grid);
+      }
+
+      applyFraction(topFraction);
+    })();
+  </script>
+</body>
+</html>

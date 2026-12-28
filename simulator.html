@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SportTimer simulators</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #edf2f6;
+      --card: #ffffff;
+      --border: #d2dde7;
+      --text: #172532;
+      --muted: #607282;
+      --accent: #0f766e;
+      --accent-dark: #0b5c56;
+      --hero: #0b1f2a;
+      --hero-text: #e6f0f6;
+      --hero-muted: #9fb6c6;
+      --ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+        "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--ui);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    a {
+      color: var(--accent-dark);
+    }
+
+    a:focus-visible {
+      outline: 2px solid #99d5cd;
+      outline-offset: 2px;
+    }
+
+    .hero {
+      background: var(--hero);
+      color: var(--hero-text);
+    }
+
+    .hero-inner,
+    .content,
+    .footer-inner {
+      width: min(1180px, 100%);
+      margin: 0 auto;
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+
+    .hero-inner {
+      padding-top: 36px;
+      padding-bottom: 40px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #83d5c9;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(30px, 4vw, 44px);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      max-width: 720px;
+      margin: 14px 0 0;
+      color: var(--hero-muted);
+      font-size: 16px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      align-items: center;
+      margin-top: 20px;
+    }
+
+    .repo-link {
+      color: #a7e2da;
+      font-weight: 600;
+      text-underline-offset: 3px;
+    }
+
+    .repo-link:hover {
+      color: #ffffff;
+    }
+
+    .content {
+      padding-top: 26px;
+      padding-bottom: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      padding: 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+    }
+
+    .tag {
+      margin: 0 0 4px;
+      color: var(--accent-dark);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+
+    .card h2 a {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .card h2 a:hover {
+      color: var(--accent-dark);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .description {
+      margin: 0;
+      color: #3c4d5c;
+    }
+
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 34px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .button:hover {
+      border-color: #aabccb;
+      background: #f7fafc;
+    }
+
+    .button.primary {
+      border-color: var(--accent-dark);
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .button.primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .readme {
+      margin-top: auto;
+      padding-top: 4px;
+      color: var(--accent-dark);
+      font-size: 13px;
+      font-weight: 600;
+      text-underline-offset: 3px;
+    }
+
+    .blood-section {
+      margin-top: 30px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .blood-section h2 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+    }
+
+    .blood-lead {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .blood-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .blood-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .blood-row h3 {
+      margin: 0;
+      font-size: 17px;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+
+    .blood-row p {
+      margin: 4px 0 0;
+      color: #3c4d5c;
+      font-size: 13px;
+    }
+
+    .blood-row .button {
+      flex: none;
+    }
+
+    .footer {
+      margin-top: 22px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .footer-inner {
+      padding-top: 16px;
+      padding-bottom: 28px;
+    }
+
+    .footer p {
+      margin: 0;
+    }
+
+    @media (max-width: 520px) {
+      .hero-inner {
+        padding-top: 28px;
+        padding-bottom: 30px;
+      }
+
+      .hero-actions {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .blood-row {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">SportTimer</p>
+      <h1>Timer simulators</h1>
+      <p class="lead">
+        Open a browser simulator for each timer project. Each simulator reads the
+        firmware source from its project directory and shows the timer behavior.
+      </p>
+      <div class="hero-actions">
+        <a class="repo-link" href="https://github.com/simonyuen1999/SportTimer">
+          SportTimer GitHub repository
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="grid" aria-label="Timer simulators">
+      <article class="card">
+        <div>
+          <p class="tag">Arduino Nano &middot; WS2812B</p>
+          <h2><a href="/sim/digit_ws2812/simulator.html">digit_ws2812</a></h2>
+        </div>
+        <p class="description">
+          Countdown timer with a single WS2812B 7-segment LED chain. It uses a
+          touch sensor to start the countdown and a relay output to drive a horn.
+          Four input jumpers select the countdown time.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="/sim/digit_ws2812/simulator.html">Open simulator</a>
+        </div>
+        <a class="readme"
+           href="https://github.com/simonyuen1999/SportTimer/blob/main/digit_ws2812/README.md"
+           target="_blank" rel="noopener">GitHub README</a>
+      </article>
+
+      <article class="card">
+        <div>
+          <p class="tag">Arduino Pro Mini &middot; OLED</p>
+          <h2><a href="/sim/ArdTimer/simulator.html">ArdTimer</a></h2>
+        </div>
+        <p class="description">
+          Countdown timer with a 128 &times; 64 SSD1306 OLED display. It uses one
+          button, three preset jumpers, and a relay output to drive a horn or
+          buzzer.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="/sim/ArdTimer/simulator.html">Open simulator</a>
+        </div>
+        <a class="readme"
+           href="https://github.com/simonyuen1999/SportTimer/blob/main/ArdTimer/README.md"
+           target="_blank" rel="noopener">GitHub README</a>
+      </article>
+
+      <article class="card">
+        <div>
+          <p class="tag">Arduino Pro Mini &middot; 282 LEDs</p>
+          <h2><a href="/sim/SportTimer7Seg/simulator.html">SportTimer7Seg</a></h2>
+        </div>
+        <p class="description">
+          Sport timer with a 282-LED WS2812B 7-segment display. It uses four
+          buttons, four preset jumpers, and a relay output to drive a horn.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="/sim/SportTimer7Seg/simulator.html">Open simulator</a>
+        </div>
+        <a class="readme"
+           href="https://github.com/simonyuen1999/SportTimer/blob/main/SportTimer7Seg/README.md"
+           target="_blank" rel="noopener">GitHub README</a>
+      </article>
+
+      <article class="card">
+        <div>
+          <p class="tag">Raspberry Pi Pico &middot; CircuitPython</p>
+          <h2><a href="/sim/WoodBox_Timer_2x256_LED/simulator.html">WoodBox_Timer_2x256_LED</a></h2>
+        </div>
+        <p class="description">
+          Countdown timer with two 16 &times; 16 NeoPixel panels, a 7-LED status
+          circle, and a 128 &times; 64 SSD1306 OLED display. It uses three
+          buttons, four option inputs, and a relay output to drive a buzzer.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="/sim/WoodBox_Timer_2x256_LED/simulator.html">Open simulator</a>
+        </div>
+        <a class="readme"
+           href="https://github.com/simonyuen1999/SportTimer/blob/main/WoodBox_Timer_2x256_LED/README.md"
+           target="_blank" rel="noopener">GitHub README</a>
+      </article>
+    </section>
+
+    <section class="blood-section" aria-labelledby="blood-heading">
+      <p class="tag">Blood</p>
+      <h2 id="blood-heading">Blood WebAssembly simulators</h2>
+      <p class="blood-lead">
+        Each row opens the Blood simulator compiled to WebAssembly. The original
+        simulators are in the cards above.
+      </p>
+      <div class="blood-list">
+        <article class="blood-row">
+          <div>
+            <h3>digit_ws2812</h3>
+            <p>Blood model of the Arduino Nano WS2812B timer.</p>
+          </div>
+          <a class="button primary"
+             href="/sim/digit_ws2812_blood/index.html"
+             aria-label="Open digit_ws2812 Blood WebAssembly simulator">Open simulator</a>
+        </article>
+
+        <article class="blood-row">
+          <div>
+            <h3>ArdTimer</h3>
+            <p>Blood model of the Arduino Pro Mini OLED timer.</p>
+          </div>
+          <a class="button primary"
+             href="/sim/ArdTimer_blood/index.html"
+             aria-label="Open ArdTimer Blood WebAssembly simulator">Open simulator</a>
+        </article>
+
+        <article class="blood-row">
+          <div>
+            <h3>SportTimer7Seg</h3>
+            <p>Blood model of the 282-LED SportTimer7Seg timer.</p>
+          </div>
+          <a class="button primary"
+             href="/sim/SportTimer7Seg_blood/index.html"
+             aria-label="Open SportTimer7Seg Blood WebAssembly simulator">Open simulator</a>
+        </article>
+
+        <article class="blood-row">
+          <div>
+            <h3>WoodBox_Timer_2x256_LED</h3>
+            <p>Blood model of the Raspberry Pi Pico 2 x 256 LED timer.</p>
+          </div>
+          <a class="button primary"
+             href="/sim/WoodBox_Timer_2x256_LED_blood/index.html"
+             aria-label="Open WoodBox_Timer_2x256_LED Blood WebAssembly simulator">Open simulator</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>
+        Simulator files are deployed from the SportTimer repository. Each project
+        directory contains the simulator assets and the firmware source.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

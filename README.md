@@ -55,3 +55,101 @@ License & safety
 - Generated G-code is simple perimeter outlines for visualization and basic CAM. Inspect and validate toolpaths, feeds, plunges, and safe heights before running on hardware.
 
 If you'd like, I can add an automatic post-process to `Make7SegmentShapely.py` that snaps merged coordinates to the original extents when deviations are tiny — shall I implement that change?
+
+## Timer simulator website
+
+The repository contains four browser simulators:
+
+| Project | Simulator | GitHub README |
+| --- | --- | --- |
+| `digit_ws2812` | [simulator.html](digit_ws2812/simulator.html) | [README.md](https://github.com/simonyuen1999/SportTimer/blob/main/digit_ws2812/README.md) |
+| `ArdTimer` | [simulator.html](ArdTimer/simulator.html) | [README.md](https://github.com/simonyuen1999/SportTimer/blob/main/ArdTimer/README.md) |
+| `SportTimer7Seg` | [simulator.html](SportTimer7Seg/simulator.html) | [README.md](https://github.com/simonyuen1999/SportTimer/blob/main/SportTimer7Seg/README.md) |
+| `WoodBox_Timer_2x256_LED` | [simulator.html](WoodBox_Timer_2x256_LED/simulator.html) | [README.md](https://github.com/simonyuen1999/SportTimer/blob/main/WoodBox_Timer_2x256_LED/README.md) |
+
+The wiki host publishes the simulators at:
+
+- <https://www.cmee4k.com/simulator.html>
+
+The landing page at `/var/www/html/simulator.html` links to each simulator page and each GitHub README.
+
+The wiki host also publishes a 4-corner page at <https://www.cmee4k.com/simulators.html>:
+
+- The page contains four iframes in a 2 by 2 grid.
+- Each iframe loads one simulator page.
+- The simulator files do not change.
+- Each iframe has its own JavaScript state and timer loop.
+- The four simulators run at the same time and do not control each other.
+- The top pair of simulators starts at 40 percent of the available height.
+- The page has a splitter bar between the top and bottom rows.
+- Drag the splitter bar to change the row heights.
+- The browser saves the row split.
+- The Reset split button sets the default row split.
+- The splitter bar also responds to the arrow keys, Home, and End.
+- A window 720 pixels wide or narrower stacks the four simulators in one column.
+
+### Deploy the simulators
+
+Prerequisites:
+
+- SSH access to the wiki host. The local SSH configuration uses the `wiki` alias.
+- `rsync` on the local computer and on the wiki host.
+
+Procedure:
+
+1. Open a terminal in the repository root.
+2. Run this command:
+   ```bash
+   ./deploy_simulators.sh
+   ```
+3. Open <https://www.cmee4k.com/simulator.html> in the web browser.
+   The landing page shows the four simulators.
+4. Open <https://www.cmee4k.com/simulators.html> in the web browser.
+   The page shows the four simulators in a 2 by 2 grid.
+5. Open <https://www.cmee4k.com/simulators_blood.html> in the web browser.
+   The page shows the four Blood WebAssembly simulators in a 2 by 2 grid.
+
+The script deploys these files:
+
+- `/var/www/html/sim/<project>/simulator.html`
+- `/var/www/html/sim/<project>/simulator.css`
+- `/var/www/html/sim/<project>/simulator_core.js`
+- `/var/www/html/sim/<project>/simulator_ui.js`
+- `/var/www/html/sim/<project>/firmware_viewer.html`
+- The firmware source files for the project
+- `/var/www/html/simulator.html`
+- `/var/www/html/simulators.html`
+- `/var/www/html/simulators_blood.html`
+
+The script does not deploy the Tk simulator files, README files, or preview images. Set `WIKI_HOST`, `REMOTE_SIM_ROOT`, `REMOTE_LANDING`, `REMOTE_QUAD_VIEW`, or `REMOTE_BLOOD_QUAD_VIEW` to use different paths. Example:
+
+```bash
+WIKI_HOST=wiki ./deploy_simulators.sh
+```
+
+## Blood simulators
+
+Each simulator project contains a Blood-language timer model. Each model builds a native Blood UI executable and a WebAssembly browser simulator. The native executable also has a command-line mode.
+
+| Project | Blood simulator | Blood documentation |
+| --- | --- | --- |
+| `digit_ws2812` | <https://www.cmee4k.com/sim/digit_ws2812_blood/index.html> | [README_blood.md](digit_ws2812/README_blood.md) |
+| `ArdTimer` | <https://www.cmee4k.com/sim/ArdTimer_blood/index.html> | [README_blood.md](ArdTimer/README_blood.md) |
+| `SportTimer7Seg` | <https://www.cmee4k.com/sim/SportTimer7Seg_blood/index.html> | [README_blood.md](SportTimer7Seg/README_blood.md) |
+| `WoodBox_Timer_2x256_LED` | <https://www.cmee4k.com/sim/WoodBox_Timer_2x256_LED_blood/index.html> | [README_blood.md](WoodBox_Timer_2x256_LED/README_blood.md) |
+
+The build and deployment commands are in each project directory. They are not global files.
+
+- `build_blood.sh` builds the native Blood UI executable and the WebAssembly page.
+- `deploy_blood.sh` copies the WebAssembly page to `/var/www/html/sim/<project>_blood/`.
+- `README_blood.md` describes the controls, the build steps, the deployment steps, and the model limits.
+
+Run the native executable without arguments to open the Blood UI window. Add `--cli` to run the command-line mode.
+
+The shared simulator architecture is in [BLOOD_WEBASM.md](BLOOD_WEBASM.md).
+
+The Blood simulators use one 7-segment display. The native Blood UI draws this display with `pkg/ui` and `ui.canvas`. The WebAssembly page draws it with JavaScript. The simulators do not reproduce the full LED pixel geometry or the debug panels of the JavaScript simulators.
+
+The wiki host also publishes a Blood 4-corner page at <https://www.cmee4k.com/simulators_blood.html>. The page uses four iframes and the same resizable row splitter as `/var/www/html/simulators.html`.
+
+The landing page at `/var/www/html/simulator.html` links to each Blood WebAssembly simulator. The deployment command does not copy the native Blood UI executable.

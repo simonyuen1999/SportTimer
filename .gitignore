@@ -6,6 +6,7 @@
 .*.swp
 .vscode
 .vscode/*
+jclpcb/out/*
 __pycache__/
 libArchive/*
 stubArchive/*# Ignore Arduino/arduino-cli build artifacts

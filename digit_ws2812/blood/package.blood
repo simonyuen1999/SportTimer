@@ -1,0 +1,7 @@
+Package {
+    name: "digit_ws2812_blood"
+    version: "0.1.0"
+    entry: "digit_ws2812_blood.main"
+    ffi: Ffi { symbols: ["sim_*"] }
+    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
+}

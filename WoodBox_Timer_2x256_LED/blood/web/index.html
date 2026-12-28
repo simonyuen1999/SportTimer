@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SportTimer Blood simulator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="simulator_blood.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">SportTimer &middot; Blood WebAssembly</p>
+      <h1 id="project-title">Blood simulator</h1>
+      <p class="lead" id="project-description"></p>
+      <p class="subtitle" id="project-subtitle"></p>
+      <div class="hero-actions">
+        <a class="repo-link" href="/simulator.html">Simulator list</a>
+        <a class="repo-link" href="/">Site index</a>
+        <a class="repo-link" id="original-link" href="#">JavaScript simulator</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="sim-grid">
+      <div class="card display-card">
+        <div class="card-head">
+          <h2>7-segment output</h2>
+          <span class="badge" id="engine-badge">Loading Wasm...</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="display" aria-label="Timer 7-segment display"></canvas>
+        </div>
+        <p class="caption" id="display-caption"></p>
+        <dl class="status-grid">
+          <div><dt>Mode</dt><dd id="mode-value">--</dd></div>
+          <div><dt>Remaining</dt><dd id="remaining-value">--</dd></div>
+          <div><dt>Relay</dt><dd id="relay-value">--</dd></div>
+          <div><dt>Preset</dt><dd id="preset-value">--</dd></div>
+          <div><dt>Virtual time</dt><dd id="clock-value">--</dd></div>
+          <div><dt>Engine</dt><dd id="engine-value">--</dd></div>
+        </dl>
+      </div>
+
+      <div class="card controls-card">
+        <section class="panel-section">
+          <h2 class="section-title">Timer inputs</h2>
+          <div class="button-row" id="buttons"></div>
+          <p class="caption" id="button-note"></p>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title" id="bits-label"></h2>
+          <div class="bits" id="bit-items"></div>
+          <p class="caption" id="bit-summary"></p>
+          <p class="caption" id="bit-note"></p>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title">Simulator control</h2>
+          <div class="field-row">
+            <label for="speed-select">Time speed</label>
+            <select id="speed-select">
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="5">5x</option>
+              <option value="10">10x</option>
+              <option value="60">60x</option>
+              <option value="600">600x</option>
+              <option value="3600">3600x</option>
+            </select>
+          </div>
+          <div class="button-row">
+            <button type="button" class="button" id="pause-button">Pause</button>
+            <button type="button" class="button" id="step-second">Step 1 s</button>
+            <button type="button" class="button" id="step-minute">Step 1 min</button>
+          </div>
+          <div class="button-row">
+            <button type="button" class="button danger" id="reset-button">Reset simulator</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <section class="notes">
+      <h2>About this Blood simulator</h2>
+      <p>
+        This page runs a Blood program in WebAssembly. The Blood code controls the
+        countdown, presets, relay, and display colors. The page draws the 7-segment
+        output and sends button input and virtual time to WebAssembly.
+      </p>
+      <p>
+        The Blood simulator is a behavioral timer model. It does not contain the
+        full visual layout or the debug panels of the JavaScript simulator.
+      </p>
+      <p id="extra-note" hidden></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>Blood WebAssembly simulator. The original simulators are still available from the simulator list.</p>
+    </div>
+  </footer>
+
+  <script>
+    window.BLOOD_SIM_CONFIG = {
+  "name": "WoodBox_Timer_2x256_LED",
+  "title": "WoodBox_Timer_2x256_LED",
+  "description": "A Blood model of the WoodBox countdown timer. White loads the option-selected time. Black stops the timer. Yellow adds one minute.",
+  "subtitle": "Raspberry Pi Pico, CircuitPython, two 16 x 16 NeoPixel panels, OLED, three buttons, four option inputs.",
+  "originalPath": "/sim/WoodBox_Timer_2x256_LED/simulator.html",
+  "wasmFile": "simulator_blood.wasm",
+  "displayCaption": "7-segment timer view of the 512-pixel display. The original simulator shows both 16 x 16 panels.",
+  "buttonNote": "White starts from the option-selected default. Black stops the timer. Yellow adds 60 s. The buttons are ignored during the beep.",
+  "buttons": [
+    {
+      "id": 0,
+      "label": "White",
+      "title": "Load the option time"
+    },
+    {
+      "id": 1,
+      "label": "Black",
+      "title": "Stop the countdown"
+    },
+    {
+      "id": 2,
+      "label": "Yellow",
+      "title": "Add 60 s"
+    }
+  ],
+  "bits": {
+    "label": "Option inputs opt0..opt3",
+    "items": [
+      {
+        "weight": 1,
+        "label": "opt0 (GP22)"
+      },
+      {
+        "weight": 2,
+        "label": "opt1 (GP21)"
+      },
+      {
+        "weight": 4,
+        "label": "opt2 (GP19)"
+      },
+      {
+        "weight": 8,
+        "label": "opt3 (GP18)"
+      }
+    ],
+    "default": 0,
+    "note": "CircuitPython reads the option inputs in setup(). Click Reset simulator to apply the option value."
+  },
+  "modeLabels": {
+    "0": "TIME UP",
+    "1": "COUNTDOWN",
+    "2": "BEEP"
+  },
+  "hasColon": false,
+  "extraNote": "The two 16 x 16 panels, the 7-LED status ring, and the OLED text are represented by one 7-segment display."
+};
+  </script>
+  <script src="simulator_blood.js"></script>
+</body>
+</html>

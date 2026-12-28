@@ -1,0 +1,220 @@
+/// Native Blood UI for the WoodBox_Timer_2x256_LED timer model.
+namespace woodbox_timer_blood
+
+@derive(Copy, Eq)
+priv enum Msg {
+    Tick
+    Press { id: u32 }
+    ToggleBit { bit: u32 }
+    Reset
+    Pause
+    SetSpeed { index: u32 }
+    Step { ms: u64 }
+}
+
+@derive(Copy)
+priv struct App {
+    sim: State
+    speed_index: u32 = 0u32
+    paused: bool = false
+}
+
+priv fn App.new() -> App {
+    App { sim: State.new(), speed_index: 0u32, paused: false }
+}
+
+priv fn speed_factor(index: u32) -> u64 {
+    if index == 1u32 {
+        10u64
+    } else if index == 2u32 {
+        60u64
+    } else {
+        1u64
+    }
+}
+
+priv fn ink_for(code: u32) -> ui.Color {
+    match code {
+        1u32 => ui.Color.srgb(242u8, 246u8, 255u8, 1.0),
+        2u32 => ui.Color.srgb(55u8, 230u8, 150u8, 1.0),
+        3u32 => ui.Color.srgb(255u8, 100u8, 100u8, 1.0),
+        4u32 => ui.Color.srgb(100u8, 160u8, 255u8, 1.0),
+        5u32 => ui.Color.srgb(255u8, 200u8, 80u8, 1.0),
+        6u32 => ui.Color.srgb(160u8, 170u8, 180u8, 1.0),
+        _ => ui.Color.srgb(26u8, 46u8, 58u8, 1.0),
+    }
+}
+
+priv fn draw_segment(mut c: ui.canvas.Ctx, a: ui.canvas.Pt, b: ui.canvas.Pt, width: f32, ink: ui.Color) {
+    c.line(a, b, ui.canvas.StrokeStyle { width: width, ink: ink, caps: ui.CAP_ROUND })
+}
+
+priv fn draw_digit(slot: u32, x: f32, y: f32, w: f32, h: f32, lw: f32, mut c: ui.canvas.Ctx) {
+    let mask = slot & 0x7Fu32
+    let color = ink_for((slot >> 8u32) & 0xFu32)
+    let off = ink_for(0u32)
+    let inset = lw * 0.62
+    let ax = x + inset
+    let bx = x + w - inset
+    let top = y + inset
+    let bottom = y + h - inset
+    let cy = y + h * 0.5
+    let gap = lw * 0.28
+    let p_a0 = ui.canvas.Pt.new(ax, top)
+    let p_a1 = ui.canvas.Pt.new(bx, top)
+    let p_b0 = ui.canvas.Pt.new(bx, top)
+    let p_b1 = ui.canvas.Pt.new(bx, cy - gap)
+    let p_c0 = ui.canvas.Pt.new(bx, cy + gap)
+    let p_c1 = ui.canvas.Pt.new(bx, bottom)
+    let p_d0 = ui.canvas.Pt.new(ax, bottom)
+    let p_d1 = ui.canvas.Pt.new(bx, bottom)
+    let p_e0 = ui.canvas.Pt.new(ax, cy + gap)
+    let p_e1 = ui.canvas.Pt.new(ax, bottom)
+    let p_f0 = ui.canvas.Pt.new(ax, top)
+    let p_f1 = ui.canvas.Pt.new(ax, cy - gap)
+    let p_g0 = ui.canvas.Pt.new(ax, cy)
+    let p_g1 = ui.canvas.Pt.new(bx, cy)
+    draw_segment(mut c, p_a0, p_a1, lw, off)
+    draw_segment(mut c, p_b0, p_b1, lw, off)
+    draw_segment(mut c, p_c0, p_c1, lw, off)
+    draw_segment(mut c, p_d0, p_d1, lw, off)
+    draw_segment(mut c, p_e0, p_e1, lw, off)
+    draw_segment(mut c, p_f0, p_f1, lw, off)
+    draw_segment(mut c, p_g0, p_g1, lw, off)
+    if (mask & 0x01u32) != 0u32 { draw_segment(mut c, p_a0, p_a1, lw, color) }
+    if (mask & 0x02u32) != 0u32 { draw_segment(mut c, p_b0, p_b1, lw, color) }
+    if (mask & 0x04u32) != 0u32 { draw_segment(mut c, p_c0, p_c1, lw, color) }
+    if (mask & 0x08u32) != 0u32 { draw_segment(mut c, p_d0, p_d1, lw, color) }
+    if (mask & 0x10u32) != 0u32 { draw_segment(mut c, p_e0, p_e1, lw, color) }
+    if (mask & 0x20u32) != 0u32 { draw_segment(mut c, p_f0, p_f1, lw, color) }
+    if (mask & 0x40u32) != 0u32 { draw_segment(mut c, p_g0, p_g1, lw, color) }
+}
+
+priv fn draw_display(render: u64, mut c: ui.canvas.Ctx) {
+    let w = 840.0
+    let h = 230.0
+    let margin = h * 0.1
+    let digit_h = h - margin * 2.0
+    let digit_w = digit_h * 0.58
+    let gap = digit_h * 0.14
+    let total = 4.0 * digit_w + 3.0 * gap
+    let start_x = (w - total) * 0.5
+    let lw = digit_w * 0.16
+    let y = margin
+    let x0 = start_x
+    let x1 = x0 + digit_w + gap
+    let x2 = x1 + digit_w + gap
+    let x3 = x2 + digit_w + gap
+    draw_digit(((render >> 0u64) & 0xFFFFu64).to_u32(), x0, y, digit_w, digit_h, lw, mut c)
+    draw_digit(((render >> 16u64) & 0xFFFFu64).to_u32(), x1, y, digit_w, digit_h, lw, mut c)
+    draw_digit(((render >> 32u64) & 0xFFFFu64).to_u32(), x2, y, digit_w, digit_h, lw, mut c)
+    draw_digit(((render >> 48u64) & 0xFFFFu64).to_u32(), x3, y, digit_w, digit_h, lw, mut c)
+}
+
+priv fn shell(_a: App, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window(ui.app.MAIN, "WoodBox_Timer_2x256_LED Blood native simulator", 900.0, 840.0)
+    sh.every("tick", std.time.millis(50i64), .Tick)
+}
+
+priv fn draw(_w: ui.app.Main, a: App, mut v: ui.View<Msg>) {
+    let mode = a.sim.mode_name()
+    let preset = clock_text(a.sim.preset_seconds())
+    let remaining = clock_text((a.sim.remaining_ms() + 999u64) / 1000u64)
+    let relay = if a.sim.relay_on() { "ON" } else { "OFF" }
+    let title_style = v.style(ui.Style { font: ui.Font { scale: 1.5 } })
+    let note_style = v.style(ui.Style { font: ui.Font { scale: 0.9 } })
+    let root_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(9u8, 23u8, 32u8, 1.0)) })
+    let display_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(5u8, 9u8, 13u8, 1.0)), radius: 10.0 })
+
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0), style: root_style }) { mut v =>
+        v.text("title", "WoodBox_Timer_2x256_LED Blood native simulator", title_style)
+        v.text("subtitle", "Raspberry Pi Pico, CircuitPython, two 16 x 16 NeoPixel panels, OLED, three buttons, four option inputs.", ui.StyleId.none())
+        v.row("display-row", ui.Box { h: .Hug, justify: .Center }) { mut v =>
+            v.canvas_styled("display", ui.Size { w: 840.0, h: 230.0 }, display_style, { mut c, _ =>
+                draw_display(a.sim.render(), mut c)
+            })
+        }
+        v.row("status", ui.Box { gap: 28.0 }) { mut v =>
+            v.text("mode", "Mode: ${mode}", ui.StyleId.none())
+            v.text("preset", "Preset: ${preset}", ui.StyleId.none())
+            v.text("remaining", "Remaining: ${remaining}", ui.StyleId.none())
+            v.text("relay", "Relay: ${relay}", ui.StyleId.none())
+        }
+        v.row("button-row", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("white", "White", Msg.Press { id: 0u32 })
+            v.button("black", "Black", Msg.Press { id: 1u32 })
+            v.button("yellow", "Yellow", Msg.Press { id: 2u32 })
+        }
+        v.text("bits-label", "Option inputs opt0..opt3", ui.StyleId.none())
+        v.row("bits-a", ui.Box { gap: 16.0 }) { mut v =>
+            ui.kit.switch(mut v, "opt0", "opt0 (GP22)", (a.sim.option_bits & 1u32) != 0u32, Msg.ToggleBit { bit: 0u32 }, .Dark)
+            ui.kit.switch(mut v, "opt1", "opt1 (GP21)", (a.sim.option_bits & 2u32) != 0u32, Msg.ToggleBit { bit: 1u32 }, .Dark)
+        }
+        v.row("bits-b", ui.Box { gap: 16.0 }) { mut v =>
+            ui.kit.switch(mut v, "opt2", "opt2 (GP19)", (a.sim.option_bits & 4u32) != 0u32, Msg.ToggleBit { bit: 2u32 }, .Dark)
+            ui.kit.switch(mut v, "opt3", "opt3 (GP18)", (a.sim.option_bits & 8u32) != 0u32, Msg.ToggleBit { bit: 3u32 }, .Dark)
+        }
+        v.text("bits-note", "Press Reset simulator to apply the option value.", note_style)
+        v.row("speed-row", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("speed-label", "Time speed", ui.StyleId.none())
+            ui.kit.segments(mut v, "speed", ["1x", "10x", "60x"], a.speed_index.to_u64(), 220.0, .Dark, |i| Msg.SetSpeed { index: i.to_u32() })
+        }
+        v.row("controls", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("pause", if a.paused { "Resume" } else { "Pause" }, .Pause)
+            v.button("step-second", "Step 1 s", Msg.Step { ms: 1000u64 })
+            v.button("step-minute", "Step 1 min", Msg.Step { ms: 60000u64 })
+            v.button("reset", "Reset simulator", .Reset)
+        }
+        v.text("button-note", "White starts from the option-selected default. Black stops the timer. Yellow adds 60 s. The buttons are ignored during the beep.", note_style)
+    }
+}
+
+priv fn on(mut a: App, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Tick => {
+            if !a.paused {
+                a.sim.tick(50u64 * speed_factor(a.speed_index))
+            }
+        }
+        .Press { id } => {
+            a.sim.button(id, true)
+            a.sim.button(id, false)
+        }
+        .ToggleBit { bit } => {
+            a.sim.set_bits(a.sim.option_bits ^ (1u32 << bit))
+        }
+        .Reset => {
+            a.sim.reset()
+            a.paused = false
+        }
+        .Pause => {
+            a.paused = !a.paused
+        }
+        .SetSpeed { index } => {
+            if index <= 2u32 {
+                a.speed_index = index
+            }
+        }
+        .Step { ms } => {
+            a.paused = true
+            a.sim.tick(ms)
+        }
+    }
+}
+
+pub fn run_gui() -> u8 needs { ui.WindowHost } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let state = App.new()
+    while r.next(mut state, shell, draw, on) {
+    }
+    0u8
+}
+
+test "gui white starts and a tick advances" {
+    let a = App.new()
+    on(mut a, .Press { id: 0u32 }, mut ui.Cmds.new<Msg>())
+    assert a.sim.mode_code() == MODE_RUNNING
+    on(mut a, .Tick, mut ui.Cmds.new<Msg>())
+    assert a.sim.remaining_ms() == 59950u64
+}

@@ -1,0 +1,537 @@
+/// Behavioral Blood model of the SportTimer7Seg sport timer.
+namespace sporttimer7seg_blood
+
+@derive(Copy, Eq)
+pub enum Mode {
+    Idle
+    Running
+    Expired
+}
+
+priv const MODE_IDLE: u32 = 0u32
+priv const MODE_RUNNING: u32 = 1u32
+priv const MODE_EXPIRED: u32 = 4u32
+
+priv const C_WHITE: u32 = 1u32
+priv const C_GREEN: u32 = 2u32
+priv const C_RED: u32 = 3u32
+priv const C_BLUE: u32 = 4u32
+priv const C_YELLOW: u32 = 5u32
+
+priv const MAX_MINUTES: [u32; 16] = [
+    1u32, 2u32, 4u32, 5u32, 7u32, 10u32, 15u32, 20u32,
+    25u32, 30u32, 35u32, 40u32, 45u32, 50u32, 55u32, 60u32,
+]
+
+priv const BUTTON_MINUS: u32 = 0u32
+priv const BUTTON_PLUS: u32 = 1u32
+priv const BUTTON_START: u32 = 2u32
+priv const BUTTON_RESET: u32 = 3u32
+
+priv const DIGIT_MASKS: [u32; 10] = [
+    0x3Fu32, 0x06u32, 0x5Bu32, 0x4Fu32, 0x66u32,
+    0x6Du32, 0x7Du32, 0x07u32, 0x7Fu32, 0x6Fu32,
+]
+
+priv const ALARM_MS: u64 = 2000u64
+priv const EXPIRED_MS: u64 = 5000u64
+priv const MAX_TIMER_MS: u64 = 5999000u64
+
+@derive(Copy)
+pub struct State {
+    now_ms: u64 = 0u64
+    mode: Mode = .Idle
+    jumper_bits: u32 = 0u32
+    max_minutes: u32 = 1u32
+    timer_end_ms: u64 = 0u64
+    relay_end_ms: u64 = 0u64
+    expired_end_ms: u64 = 0u64
+}
+
+priv fn slot(mask: u32, color: u32) -> u64 {
+    mask.to_u64() | (color.to_u64() << 8u64)
+}
+
+priv fn pack_four(a: u64, b: u64, c: u64, d: u64) -> u64 {
+    a | (b << 16u64) | (c << 32u64) | (d << 48u64)
+}
+
+priv fn clock_text(total_seconds: u64) -> str {
+    let minutes = total_seconds / 60u64
+    let seconds = total_seconds % 60u64
+    let out = ""
+    std.text.push_u64_pad_start(mut out, minutes, 2u64, std.text.Char(48))
+    out.push(":")
+    std.text.push_u64_pad_start(mut out, seconds, 2u64, std.text.Char(48))
+    out
+}
+
+priv fn time_slots_leading(total_seconds: u64, color: u32) -> u64 {
+    let minutes = total_seconds / 60u64
+    let seconds = total_seconds % 60u64
+    let m10 = (minutes / 10u64).to_u32()
+    let m00 = (minutes % 10u64).to_u32()
+    let s10 = (seconds / 10u64).to_u32()
+    let s00 = (seconds % 10u64).to_u32()
+    let a = if m10 > 0u32 { slot(DIGIT_MASKS[m10.to_u64()], color) } else { 0u64 }
+    pack_four(a, slot(DIGIT_MASKS[m00.to_u64()], color), slot(DIGIT_MASKS[s10.to_u64()], color), slot(DIGIT_MASKS[s00.to_u64()], color))
+}
+
+pub fn State.new() -> State {
+    let s = State {}
+    s.reset()
+    s
+}
+
+pub fn State.reset(mut s: State) {
+    s.now_ms = 0u64
+    s.soft_reset()
+}
+
+priv fn State.soft_reset(mut s: State) {
+    s.mode = .Idle
+    s.max_minutes = MAX_MINUTES[(s.jumper_bits & 15u32).to_u64()]
+    s.timer_end_ms = 0u64
+    s.relay_end_ms = 0u64
+    s.expired_end_ms = 0u64
+}
+
+pub fn State.set_bits(mut s: State, bits: u32) {
+    s.jumper_bits = bits & 15u32
+}
+
+pub fn State.button(mut s: State, id: u32, pressed: bool) {
+    if !pressed {
+        return
+    }
+
+    if id == BUTTON_MINUS {
+        if s.mode is .Running {
+            let remaining = s.timer_end_ms - s.now_ms
+            if remaining <= 60000u64 {
+                s.timer_end_ms = s.now_ms
+            } else {
+                s.timer_end_ms -= 60000u64
+            }
+        } else if s.max_minutes > 1u32 {
+            s.max_minutes -= 1u32
+        }
+    } else if id == BUTTON_PLUS {
+        if s.mode is .Running {
+            let remaining = s.timer_end_ms - s.now_ms
+            let next = remaining + 60000u64
+            if next > MAX_TIMER_MS {
+                s.timer_end_ms = s.now_ms + MAX_TIMER_MS
+            } else {
+                s.timer_end_ms = s.now_ms + next
+            }
+        } else if s.max_minutes < 99u32 {
+            s.max_minutes += 1u32
+        }
+    } else if id == BUTTON_START {
+        s.mode = .Running
+        s.timer_end_ms = s.now_ms + (s.max_minutes.to_u64() * 60000u64)
+        s.relay_end_ms = 0u64
+        s.expired_end_ms = 0u64
+    } else if id == BUTTON_RESET {
+        s.soft_reset()
+    }
+}
+
+pub fn State.tick(mut s: State, elapsed_ms: u64) {
+    if elapsed_ms == 0u64 {
+        return
+    }
+
+    let target = s.now_ms + elapsed_ms
+    loop {
+        match s.mode {
+            .Idle => {
+                s.now_ms = target
+                break
+            }
+            .Running => {
+                if target < s.timer_end_ms {
+                    s.now_ms = target
+                    break
+                }
+                s.now_ms = s.timer_end_ms
+                s.mode = .Expired
+                s.relay_end_ms = s.now_ms + ALARM_MS
+                s.expired_end_ms = s.now_ms + EXPIRED_MS
+            }
+            .Expired => {
+                if target < s.expired_end_ms {
+                    s.now_ms = target
+                    break
+                }
+                s.now_ms = s.expired_end_ms
+                s.mode = .Idle
+                s.max_minutes = MAX_MINUTES[(s.jumper_bits & 15u32).to_u64()]
+                s.relay_end_ms = 0u64
+                s.expired_end_ms = 0u64
+            }
+        }
+    }
+}
+
+pub fn State.mode_code(s: State) -> u32 {
+    match s.mode {
+        .Idle => MODE_IDLE,
+        .Running => MODE_RUNNING,
+        .Expired => MODE_EXPIRED,
+    }
+}
+
+pub fn State.mode_name(s: State) -> str {
+    match s.mode {
+        .Idle => "IDLE",
+        .Running => "RUNNING",
+        .Expired => "EXPIRED",
+    }
+}
+
+pub fn State.remaining_ms(s: State) -> u64 {
+    match s.mode {
+        .Running => s.timer_end_ms - s.now_ms,
+        _ => 0u64,
+    }
+}
+
+pub fn State.preset_seconds(s: State) -> u64 {
+    s.max_minutes.to_u64() * 60u64
+}
+
+pub fn State.clock_ms(s: State) -> u64 {
+    s.now_ms
+}
+
+pub fn State.relay_on(s: State) -> bool {
+    match s.mode {
+        .Expired => s.now_ms < s.relay_end_ms,
+        _ => false,
+    }
+}
+
+pub fn State.shown_text(s: State) -> str {
+    let total = match s.mode {
+        .Idle => s.max_minutes.to_u64() * 60u64,
+        .Running => (s.remaining_ms() + 999u64) / 1000u64,
+        .Expired => 0u64,
+    }
+    clock_text(total)
+}
+
+pub fn State.render(s: State) -> u64 {
+    match s.mode {
+        .Idle => time_slots_leading(s.max_minutes.to_u64() * 60u64, C_BLUE),
+        .Running => {
+            let total = (s.remaining_ms() + 999u64) / 1000u64
+            if total > 60u64 {
+                time_slots_leading(total, C_GREEN)
+            } else {
+                let seconds = total
+                let s10 = (seconds / 10u64).to_u32()
+                let s00 = (seconds % 10u64).to_u32()
+                let c = if s10 > 0u32 { slot(DIGIT_MASKS[s10.to_u64()], C_RED) } else { 0u64 }
+                pack_four(0u64, 0u64, c, slot(DIGIT_MASKS[s00.to_u64()], C_RED))
+            }
+        }
+        .Expired => {
+            let zero = slot(DIGIT_MASKS[0u64], C_WHITE)
+            pack_four(0u64, zero, zero, zero)
+        }
+    }
+}
+
+pub fn State.dots(s: State) -> u32 {
+    let blink_on = ((s.now_ms / 500u64) % 2u64) == 0u64
+    match s.mode {
+        .Idle => {
+            let bit = if blink_on { 1u32 } else { 0u32 }
+            bit | (C_YELLOW << 8u32)
+        }
+        .Running => {
+            let total = (s.remaining_ms() + 999u64) / 1000u64
+            let color = if total > 60u64 { C_RED } else { C_GREEN }
+            let bit = if blink_on { 1u32 } else { 0u32 }
+            bit | (color << 8u32)
+        }
+        .Expired => 1u32 | (C_WHITE << 8u32),
+    }
+}
+
+@export("sim_new")
+pub fn sim_new() -> u64 {
+    std.hot.box_new(State.new())
+}
+
+@export("sim_free")
+pub fn sim_free(handle: u64) -> bool {
+    std.hot.try_box_drop<State>(handle)
+}
+
+@export("sim_reset")
+pub fn sim_reset(handle: u64) {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.reset()
+}
+
+@export("sim_tick")
+pub fn sim_tick(handle: u64, elapsed_ms: u64) {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.tick(elapsed_ms)
+}
+
+@export("sim_button")
+pub fn sim_button(handle: u64, id: u32, pressed: bool) {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.button(id, pressed)
+}
+
+@export("sim_set_bits")
+pub fn sim_set_bits(handle: u64, bits: u32) {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.set_bits(bits)
+}
+
+@export("sim_render")
+pub fn sim_render(handle: u64) -> u64 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u64 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.render()
+}
+
+@export("sim_mode")
+pub fn sim_mode(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.mode_code()
+}
+
+@export("sim_relay")
+pub fn sim_relay(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    if s.relay_on() { 1u32 } else { 0u32 }
+}
+
+@export("sim_dots")
+pub fn sim_dots(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.dots()
+}
+
+@export("sim_preset_seconds")
+pub fn sim_preset_seconds(handle: u64) -> u64 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u64 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.preset_seconds()
+}
+
+@export("sim_remaining_ms")
+pub fn sim_remaining_ms(handle: u64) -> u64 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u64 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.remaining_ms()
+}
+
+@export("sim_clock_ms")
+pub fn sim_clock_ms(handle: u64) -> u64 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u64 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.clock_ms()
+}
+
+priv fn print_state(s: State) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let mode = s.mode_name()
+    let shown = s.shown_text()
+    let relay = if s.relay_on() { "ON" } else { "OFF" }
+    let preset = s.preset_seconds()
+    let remaining = s.remaining_ms()
+    let clock = s.clock_ms()
+    std.sys.Stdio.write_out("mode=$mode  shown=$shown  relay=$relay  preset=${preset}s  remaining=${remaining}ms  clock=${clock}ms\n")?
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() > 0u64 && args[0] == "--cli" {
+        return cli_main()?
+    }
+    provide { ui.WindowHost } {
+        run_gui()
+    }
+}
+
+pub fn cli_main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let state = State.new()
+    let interactive = std.sys.Stdio.is_tty(0)
+    if interactive {
+        std.sys.Stdio.write_out("SportTimer7Seg Blood simulator\n")?
+        std.sys.Stdio.write_out("Commands: minus, plus, start, stop, reset, tick <ms>, jumpers <bits>, status, quit\n")?
+        print_state(state)?
+        std.sys.Stdio.write_out("> ")?
+    }
+
+    let line = std.bytes.Bytes.with_capacity(256)
+    let one = std.bytes.Bytes.with_capacity(1)
+    loop {
+        one.clear()
+        let n = std.sys.Stdio.read_in_max(mut one, 1u64)?
+        if n == 0u64 {
+            if interactive {
+                std.sys.Stdio.write_out("\n")?
+            }
+            break
+        }
+
+        let b = one.view_of()[0]
+        if b == '\n' {
+            let text = line.to_str() ?? ""
+            line.clear()
+            let trimmed = text.trim()
+            if trimmed.is_empty() {
+                if interactive {
+                    std.sys.Stdio.write_out("> ")?
+                }
+                continue
+            }
+
+            let parts = std.text.splitn(trimmed, " ", 2u64)
+            if parts.len() == 0u64 {
+                if interactive {
+                    std.sys.Stdio.write_out("> ")?
+                }
+                continue
+            }
+
+            let cmd = parts[0]
+            let arg = if parts.len() > 1u64 { parts[1].trim() } else { "" }
+
+            if cmd == "quit" || cmd == "exit" {
+                break
+            } else if cmd == "help" {
+                std.sys.Stdio.write_out("Commands: minus, plus, start, stop, reset, tick <ms>, jumpers <bits>, status, quit\n")?
+            } else if cmd == "minus" {
+                state.button(BUTTON_MINUS, true)
+                state.button(BUTTON_MINUS, false)
+            } else if cmd == "plus" {
+                state.button(BUTTON_PLUS, true)
+                state.button(BUTTON_PLUS, false)
+            } else if cmd == "start" {
+                state.button(BUTTON_START, true)
+                state.button(BUTTON_START, false)
+            } else if cmd == "stop" {
+                state.button(BUTTON_RESET, true)
+                state.button(BUTTON_RESET, false)
+            } else if cmd == "reset" {
+                state.reset()
+            } else if cmd == "tick" {
+                let ms = std.num.parse_u64(arg) ?? 1000u64
+                state.tick(ms)
+            } else if cmd == "jumpers" || cmd == "preset" {
+                let bits = (std.num.parse_u64(arg) ?? 0u64) & 15u64
+                state.set_bits(bits.to_u32())
+            } else if cmd == "status" {
+            } else {
+                std.sys.Stdio.write_out("Unknown command. Type help.\n")?
+            }
+
+            print_state(state)?
+            if interactive {
+                std.sys.Stdio.write_out("> ")?
+            }
+        } else if b != '\r' {
+            line.push_byte(b)
+        }
+    }
+    0u8
+}
+
+test "new simulator starts at one minute" {
+    let s = State.new()
+    assert s.mode_code() == MODE_IDLE
+    assert s.preset_seconds() == 60u64
+    assert s.shown_text() == "01:00"
+}
+
+test "minus and plus adjust the idle preset" {
+    let s = State.new()
+    s.button(BUTTON_PLUS, true)
+    assert s.preset_seconds() == 120u64
+    s.button(BUTTON_MINUS, true)
+    assert s.preset_seconds() == 60u64
+    s.button(BUTTON_MINUS, true)
+    assert s.preset_seconds() == 60u64
+}
+
+test "start, plus, and minus change the running countdown" {
+    let s = State.new()
+    s.button(BUTTON_START, true)
+    assert s.mode_code() == MODE_RUNNING
+    assert s.remaining_ms() == 60000u64
+    s.tick(1000u64)
+    assert s.remaining_ms() == 59000u64
+    s.button(BUTTON_PLUS, true)
+    assert s.remaining_ms() == 119000u64
+    s.button(BUTTON_MINUS, true)
+    assert s.remaining_ms() == 59000u64
+}
+
+test "expiry shows the expired state and relay" {
+    let s = State.new()
+    s.button(BUTTON_START, true)
+    s.tick(60000u64)
+    assert s.mode_code() == MODE_EXPIRED
+    assert s.relay_on()
+    s.tick(2000u64)
+    assert !s.relay_on()
+    s.tick(2999u64)
+    assert s.mode_code() == MODE_EXPIRED
+    s.tick(1u64)
+    assert s.mode_code() == MODE_IDLE
+    assert s.preset_seconds() == 60u64
+}
+
+test "physical reset stops the countdown" {
+    let s = State.new()
+    s.button(BUTTON_PLUS, true)
+    s.button(BUTTON_START, true)
+    s.tick(1000u64)
+    s.button(BUTTON_RESET, true)
+    assert s.mode_code() == MODE_IDLE
+    assert s.preset_seconds() == 60u64
+    assert s.remaining_ms() == 0u64
+    assert s.clock_ms() == 1000u64
+}
+
+test "idle render shows 1:00 in blue" {
+    let s = State.new()
+    let expected = time_slots_leading(60u64, C_BLUE)
+    assert s.render() == expected
+}
+
+test "exported wasm calls work" {
+    let h = sim_new()
+    sim_button(h, BUTTON_START, true)
+    assert sim_mode(h) == MODE_RUNNING
+    sim_tick(h, 1000u64)
+    assert sim_remaining_ms(h) == 59000u64
+    assert sim_free(h)
+}
+
+test "native command line" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(false)
+        std.sys.Stdio.Capture.feed_text("plus\nstart\ntick 1000\nquit\n")
+        assert cli_main()? == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("mode=RUNNING")
+        assert out.contains("shown=01:59")
+    }
+}
